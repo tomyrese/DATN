@@ -1,0 +1,13 @@
+(footprint "TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+  (version 20240108)
+  (generator "pcbnew")
+  (generator_version "10.0")
+  (layer "F.Cu")
+  (descr "Terminal Block 2-pin 2.54mm pitch (KF128 / Phoenix 2.54mm)")
+  (tags "Terminal Block 2-pin 2.54mm")
+  (property "Reference" "REF**" (at 0 -2.5) (layer "F.SilkS") (effects (font (size 0.7 0.7) (thickness 0.10))))
+  (property "Value" "MKDS-1,5-2-5.08" (at 0 2.5) (layer "F.Fab") (effects (font (size 0.7 0.7) (thickness 0.10))))
+  (fp_rect (start -2.54 -2.0) (end 2.54 2.0) (stroke (width 0.15) (type solid)) (layer "F.SilkS"))
+  (pad "1" thru_hole rect (at -1.27 0) (size 2.0 2.0) (drill 0.8) (layers "*.Cu" "*.Mask"))
+  (pad "2" thru_hole circle (at 1.27 0) (size 2.0 2.0) (drill 0.8) (layers "*.Cu" "*.Mask"))
+)

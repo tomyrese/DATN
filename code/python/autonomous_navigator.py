@@ -1,0 +1,882 @@
+"""
+Bộ Điều Hướng Tự Hành Thời Gian Thực (Real-Time Autonomous Line-Following & Obstacle-Avoidance Navigator)
+Đồng bộ 100% với:
+  - Phần cứng Bo mạch Carrier 2 Lớp Pi 4 (58.5 x 36.85 mm):
+      * 4 Động cơ 4WD: U_TB1 (GPIO 13/26/19) & U_TB2 (GPIO 12/16/20)
+      * 2 Cảm biến Siêu âm HC-SR04: U_US1 Trái (GPIO 17/27) & U_US2 Phải (GPIO 23/24)
+      * 3 Kênh Cảm biến Dò Line TCRT5000: U_LINE (GPIO 10/9/11)
+  - Sơ đồ 2D Mặt bằng Tầng 1 MegaMall (viewBox 960 x 600)
+
+Tính năng cốt lõi:
+  1. Lập kế hoạch lộ trình ngắn nhất (BFS) trên đồ thị mạng vạch line Tầng 1.
+  2. Bám vạch line 3 mắt TCRT5000 (0-1-0 thẳng, 1-0-0/1-1-0 bẻ trái, 0-0-1/0-1-1 bẻ phải).
+  3. Phát hiện vật cản bằng 2 cảm biến siêu âm -> Chuyển trạng thái né vật cản:
+     AVOID_TURN_OUT -> AVOID_PASS_SIDE -> AVOID_TURN_BACK -> REJOIN_SEARCH -> REJOIN_ALIGN -> FOLLOW_LINE.
+  4. Phát hiện ngã rẽ (1-1-1) -> Khớp lại vị trí thực tế (Re-Localization Snap) lên tọa độ chuẩn của nút ngã rẽ
+     trên bản đồ 2D (triệt tiêu sai số odometry tích lũy), sau đó tự rẽ theo hướng nhánh tiếp theo.
+  5. Hỗ trợ chạy song song cả Phần cứng Raspberry Pi 4 thật lẫn Mô phỏng vật lý thời gian thực trên PC.
+"""
+
+import math
+import time
+import threading
+from collections import deque
+
+# ==============================================================================
+# 1. ĐỒ THỊ MẠNG LINE & NGÃ RẼ TẦNG 1 (KHỚP 100% TỌA ĐỘ SVG 960 x 600)
+# ==============================================================================
+# Quy ước góc hướng (heading, độ):
+#   0° = Hướng Bắc (Y giảm)
+#  90° = Hướng Đông (X tăng)
+# 180° = Hướng Nam (Y tăng)
+# 270° = Hướng Tây (X giảm)
+
+MAP_NODES = {
+    # 4 Ngã tư chính dọc hành lang trung tâm (X = 460)
+    "N_TOP":      {"x": 460.0, "y": 125.0, "label": "Ngã tư Bắc (Bàn A-02)", "is_junction": True},
+    "N_MID":      {"x": 460.0, "y": 270.0, "label": "Ngã tư Trung Tâm (Trạm Sạc / A-11)", "is_junction": True},
+    "N_LOWER":    {"x": 460.0, "y": 315.0, "label": "Ngã tư Nam (Phúc Long - Uniqlo)", "is_junction": True},
+    "N_BOT":      {"x": 460.0, "y": 480.0, "label": "Ngã tư Lễ Tân (Cổng Chính)", "is_junction": True},
+
+    # Các điểm bàn ăn nằm trên nhánh ngang
+    "A01":        {"x": 350.0, "y": 125.0, "label": "Bàn A-01", "is_junction": True},
+    "A03":        {"x": 570.0, "y": 125.0, "label": "Bàn A-03", "is_junction": True},
+    "A10":        {"x": 350.0, "y": 270.0, "label": "Bàn A-10", "is_junction": False},
+    "A12":        {"x": 570.0, "y": 270.0, "label": "Bàn A-12", "is_junction": False},
+
+    # Các gian hàng & tiện ích đầu cuối
+    "HIGHLANDS":  {"x": 220.0, "y": 125.0, "label": "Highlands Coffee", "is_junction": False},
+    "ZARA":       {"x": 700.0, "y": 125.0, "label": "Zara Quốc Tế", "is_junction": False},
+    "PHUCLONG":   {"x": 220.0, "y": 315.0, "label": "Phúc Long Tea", "is_junction": False},
+    "UNIQLO":     {"x": 700.0, "y": 315.0, "label": "Uniqlo LifeWear", "is_junction": False},
+    "WC":         {"x": 220.0, "y": 480.0, "label": "Nhà Vệ Sinh & Thang Máy", "is_junction": False},
+    "MEGAMARKET": {"x": 700.0, "y": 480.0, "label": "Siêu Thị MegaMarket", "is_junction": False},
+}
+
+MAP_EDGES = [
+    # Trục hành lang chính Bắc - Nam (X = 460)
+    ("N_TOP", "N_MID"),
+    ("N_MID", "N_LOWER"),
+    ("N_LOWER", "N_BOT"),
+
+    # Nhánh ngang Tầng 1 Bắc (Y = 125)
+    ("HIGHLANDS", "A01"),
+    ("A01", "N_TOP"),
+    ("N_TOP", "A03"),
+    ("A03", "ZARA"),
+
+    # Nhánh ngang Bàn Trung Tâm (Y = 270)
+    ("A10", "N_MID"),
+    ("N_MID", "A12"),
+
+    # Nhánh ngang Phúc Long - Uniqlo (Y = 315)
+    ("PHUCLONG", "N_LOWER"),
+    ("N_LOWER", "UNIQLO"),
+
+    # Nhánh ngang Lễ Tân - WC - Siêu Thị (Y = 480)
+    ("WC", "N_BOT"),
+    ("N_BOT", "MEGAMARKET"),
+]
+
+# Ánh xạ tên gian hàng/bàn trên UI sang Node ID
+STORE_NAME_TO_NODE = {
+    "Highlands Coffee": "HIGHLANDS",
+    "Phúc Long Tea": "PHUCLONG",
+    "Zara Quốc Tế": "ZARA",
+    "Uniqlo LifeWear": "UNIQLO",
+    "Siêu Thị MegaMarket": "MEGAMARKET",
+    "Quầy Lễ Tân": "N_BOT",
+    "Nhà Vệ Sinh & Thang Máy": "WC",
+    "Bàn A-01": "A01",
+    "Bàn A-02": "N_TOP",
+    "Bàn A-03": "A03",
+    "Bàn A-10": "A10",
+    "Bàn A-11": "N_MID",
+    "Bàn A-12": "A12",
+    "Trạm Sạc": "N_MID",
+}
+
+# Danh sách kề đồ thị
+ADJACENCY = {nid: [] for nid in MAP_NODES}
+for u, v in MAP_EDGES:
+    ADJACENCY[u].append(v)
+    ADJACENCY[v].append(u)
+
+
+def normalize_angle(deg):
+    a = deg % 360.0
+    return a + 360.0 if a < 0 else a
+
+
+def shortest_angle_diff(from_deg, to_deg):
+    diff = (to_deg - from_deg) % 360.0
+    if diff > 180.0:
+        diff -= 360.0
+    elif diff < -180.0:
+        diff += 360.0
+    return diff
+
+
+def edge_heading(n1, n2):
+    p1, p2 = MAP_NODES[n1], MAP_NODES[n2]
+    dx = p2["x"] - p1["x"]
+    dy = p2["y"] - p1["y"]
+    return normalize_angle(math.degrees(math.atan2(dx, -dy)))
+
+
+def find_shortest_path(start_node, goal_node):
+    if start_node == goal_node:
+        return [start_node]
+    q = deque([[start_node]])
+    visited = {start_node}
+    while q:
+        path = q.popleft()
+        curr = path[-1]
+        for nxt in ADJACENCY.get(curr, []):
+            if nxt == goal_node:
+                return path + [nxt]
+            if nxt not in visited:
+                visited.add(nxt)
+                q.append(path + [nxt])
+    return [start_node]
+
+
+def find_nearest_node(x, y):
+    best_id = "N_MID"
+    best_d = 1e9
+    for nid, n in MAP_NODES.items():
+        d = math.hypot(n["x"] - x, n["y"] - y)
+        if d < best_d:
+            best_d = d
+            best_id = nid
+    return best_id, best_d
+
+
+def point_to_segment_dist(px, py, x1, y1, x2, y2):
+    vx, vy = x2 - x1, y2 - y1
+    l2 = vx * vx + vy * vy
+    if l2 < 1e-6:
+        return math.hypot(px - x1, py - y1), x1, y1
+    t = max(0.0, min(1.0, ((px - x1) * vx + (py - y1) * vy) / l2))
+    proj_x = x1 + t * vx
+    proj_y = y1 + t * vy
+    return math.hypot(px - proj_x, py - proj_y), proj_x, proj_y
+
+
+# ==============================================================================
+# 2. BỘ ĐIỀU HƯỚNG TỰ HÀNH THỜI GIAN THỰC (REAL-TIME FSM ENGINE)
+# ==============================================================================
+class AutonomousNavigator:
+    """
+    Quản lý vòng lặp tự hành 20 Hz (dt = 0.05s):
+      - Bám vạch line 3 mắt TCRT5000
+      - Tự động né vật cản bằng 2 siêu âm HC-SR04 -> tính toán quay lại bám line
+      - Nhận diện ngã rẽ (1-1-1) -> hiệu chỉnh (snap) lại vị trí chuẩn trên bản đồ 2D -> rẽ đúng nhánh
+      - Cập nhật trực tiếp robot_state cho WebSocket/HTTP Polling thời gian thực
+    """
+
+    # Quy đổi: 1 pixel bản đồ ~ 2.0 cm thực tế (tốc độ 100% ~ 95 px/giây)
+    PX_PER_CM = 0.50
+    MAX_SPEED_PX_S = 95.0
+    TURN_RATE_DEG_S = 130.0
+
+    # Ngưỡng siêu âm né vật cản (cm)
+    AVOID_TRIGGER_CM = 28.0
+    DANGER_STOP_CM = 14.0
+
+    STATE_LABELS = {
+        "IDLE": "Đứng yên (Sẵn sàng)",
+        "FOLLOW_LINE": "Đang bám vạch line",
+        "AVOID_TURN_OUT": "Phát hiện vật cản → Đánh lái né",
+        "AVOID_PASS_SIDE": "Đang vượt ngang qua vật cản",
+        "AVOID_TURN_BACK": "Tính toán góc quay lại vạch line",
+        "REJOIN_SEARCH": "Đang dò tìm & bắt lại vạch line",
+        "REJOIN_ALIGN": "Đã bắt lại line → Căn chỉnh hướng",
+        "TURNING_AT_JUNCTION": "Đang rẽ tại ngã rẽ theo lộ trình",
+        "ARRIVED": "Đã đến đúng vị trí đích",
+        "EMERGENCY_STOP": "DỪNG KHẨN CẤP",
+    }
+
+    def __init__(self, robot_hw, sonar_hw, line_hw, robot_state, log_callback=None):
+        self.robot_hw = robot_hw
+        self.sonar_hw = sonar_hw
+        self.line_hw = line_hw
+        self.robot_state = robot_state
+        self.log_cb = log_callback
+
+        self.lock = threading.RLock()
+        self.is_hardware = bool(
+            (sonar_hw and getattr(sonar_hw, "is_hardware", False))
+            or (line_hw and getattr(line_hw, "is_hardware", False))
+        )
+
+        # Trạng thái tự hành
+        self.enabled = False
+        self.patrol_mode = False
+        self.patrol_stops = [
+            "Highlands Coffee", "Zara Quốc Tế", "Uniqlo LifeWear",
+            "Siêu Thị MegaMarket", "Phúc Long Tea", "Trạm Sạc"
+        ]
+        self.patrol_idx = 0
+
+        self.fsm_state = "IDLE"
+        self.path_nodes = []
+        self.path_idx = 0
+        self.target_name = None
+        self.current_node = "N_MID"
+
+        # Tọa độ & hướng thực tế trên map (đồng bộ 2 chiều với robot_state)
+        self.x = float(robot_state.get("map_x", 460.0))
+        self.y = float(robot_state.get("map_y", 270.0))
+        self.heading = float(robot_state.get("heading", 0.0))
+        self.speed = int(robot_state.get("speed", 60))
+
+        # Bộ nhớ né vật cản & tính toán quay lại line
+        self.avoid_side = 1          # +1: né sang Phải (+deg), -1: né sang Trái (-deg)
+        self.line_ref_heading = 0.0  # Hướng của đoạn line trước khi né
+        self.line_ref_start = (460.0, 270.0)
+        self.line_ref_end = (460.0, 125.0)
+        self.avoid_target_heading = 0.0
+        self.avoid_phase_dist = 0.0
+        self.avoid_lateral_offset = 0.0
+        self.rejoin_timer = 0.0
+
+        # Bộ nhớ ngã rẽ & hiệu chỉnh vị trí (Re-localization)
+        self.last_junction_id = None
+        self.last_junction_time = 0.0
+        self.last_snap_info = None
+        self.turn_target_heading = 0.0
+        self.drift_px = 0.0
+        self.actual_trail = deque(maxlen=160)
+
+        # Vật cản động (dùng cho test/demo mô phỏng trên PC hoặc ghi nhận vật cản phát hiện được)
+        # Mỗi phần tử: {"id": "OBS-1", "x": 460, "y": 200, "r": 16, "label": "Vật cản"}
+        self.obstacles = []
+        self._obs_counter = 1
+
+        # Khởi tạo thông số đồ thị vào robot_state
+        self._sync_state_locked(45.0, 48.0, {"left": 0, "center": 1, "right": 0})
+
+        # Khởi chạy thread điều khiển 20 Hz
+        self._stop_event = threading.Event()
+        self._thread = threading.Thread(target=self._control_loop, daemon=True)
+        self._thread.start()
+
+    def _log(self, category, msg, level="INFO"):
+        if self.log_cb:
+            try:
+                self.log_cb(category, msg, level)
+            except Exception:
+                pass
+
+    # ------------------------------------------------------------------
+    # API ĐIỀU KHIỂN TỪ SERVER / WEB
+    # ------------------------------------------------------------------
+    def get_map_graph(self):
+        return {
+            "nodes": MAP_NODES,
+            "edges": MAP_EDGES,
+            "stores": STORE_NAME_TO_NODE,
+        }
+
+    def start_navigation(self, target_name, patrol=False):
+        """Lập lộ trình bám line tới gian hàng/bàn đích và kích hoạt vòng lặp tự hành"""
+        with self.lock:
+            target_node = STORE_NAME_TO_NODE.get(target_name)
+            if not target_node:
+                # Thử tìm khớp gần đúng
+                for k, v in STORE_NAME_TO_NODE.items():
+                    if k.lower() in target_name.lower() or target_name.lower() in k.lower():
+                        target_node = v
+                        target_name = k
+                        break
+            if not target_node:
+                target_node = "N_MID"
+                target_name = "Trạm Sạc"
+
+            start_node, dist_to_node = find_nearest_node(self.x, self.y)
+            path = find_shortest_path(start_node, target_node)
+
+            # Nếu robot đang đứng gần start_node nhưng đã nằm trên đoạn giữa start_node và path[1], bỏ qua start_node
+            if len(path) >= 2 and dist_to_node > 12.0:
+                p0 = MAP_NODES[path[0]]
+                p1 = MAP_NODES[path[1]]
+                d_seg, _, _ = point_to_segment_dist(self.x, self.y, p0["x"], p0["y"], p1["x"], p1["y"])
+                if d_seg < 25.0:
+                    path = path[1:]
+
+            self.target_name = target_name
+            self.path_nodes = path
+            self.path_idx = 0
+            self.patrol_mode = patrol
+            self.enabled = True
+            self.actual_trail.clear()
+            self.actual_trail.append([round(self.x, 1), round(self.y, 1)])
+
+            if len(self.path_nodes) == 1 and math.hypot(
+                MAP_NODES[self.path_nodes[0]]["x"] - self.x,
+                MAP_NODES[self.path_nodes[0]]["y"] - self.y
+            ) < 12.0:
+                self.fsm_state = "ARRIVED"
+                self.enabled = False
+                self._stop_motors()
+                self._sync_state_locked(45.0, 48.0, {"left": 0, "center": 1, "right": 0})
+                return {"success": True, "path": self.path_nodes, "message": f"Bé Robi đang ở ngay {target_name}!"}
+
+            # Tính hướng ban đầu về node tiếp theo
+            nxt_node = self.path_nodes[0]
+            if math.hypot(MAP_NODES[nxt_node]["x"] - self.x, MAP_NODES[nxt_node]["y"] - self.y) < 10.0 and len(self.path_nodes) > 1:
+                self.path_idx = 1
+                nxt_node = self.path_nodes[1]
+
+            nx, ny = MAP_NODES[nxt_node]["x"], MAP_NODES[nxt_node]["y"]
+            desired = normalize_angle(math.degrees(math.atan2(nx - self.x, -(ny - self.y))))
+            self.line_ref_heading = desired
+            self.turn_target_heading = desired
+
+            if abs(shortest_angle_diff(self.heading, desired)) > 20.0:
+                self.fsm_state = "TURNING_AT_JUNCTION"
+            else:
+                self.fsm_state = "FOLLOW_LINE"
+
+            if self.robot_hw:
+                self.robot_hw.enable()
+
+            self._log(
+                "TỰ HÀNH",
+                f"Bắt đầu bám line tới '{target_name}' qua {len(self.path_nodes)} nút: {' → '.join(self.path_nodes)}.",
+                "INFO",
+            )
+            return {
+                "success": True,
+                "target": target_name,
+                "path": self.path_nodes,
+                "state": self.fsm_state,
+            }
+
+    def start_patrol(self):
+        with self.lock:
+            self.patrol_mode = True
+            self.patrol_idx = 0
+            first_target = self.patrol_stops[0]
+        return self.start_navigation(first_target, patrol=True)
+
+    def stop_navigation(self, emergency=False):
+        with self.lock:
+            self.enabled = False
+            self.patrol_mode = False
+            self.fsm_state = "EMERGENCY_STOP" if emergency else "IDLE"
+            self._stop_motors(brake=True, disable=emergency)
+            self._sync_state_locked(
+                self.robot_state.get("ultrasonic_left_cm", 45.0),
+                self.robot_state.get("ultrasonic_right_cm", 48.0),
+                self.robot_state.get("line_sensor", {"left": 0, "center": 1, "right": 0}),
+            )
+
+    def sync_manual_pose(self, x, y, heading):
+        """Gọi khi người dùng lái thủ công WASD/Joystick để đồng bộ vị trí vào bộ điều hướng"""
+        with self.lock:
+            self.enabled = False
+            self.patrol_mode = False
+            self.fsm_state = "IDLE"
+            self.x = float(x)
+            self.y = float(y)
+            self.heading = normalize_angle(float(heading))
+            nid, _ = find_nearest_node(self.x, self.y)
+            self.current_node = nid
+
+    def add_obstacle(self, x=None, y=None, radius=15.0):
+        """Đặt vật cản trên bản đồ (nếu không truyền tọa độ, tự đặt ngay phía trước mũi robot trên line)"""
+        with self.lock:
+            if x is None or y is None:
+                rad = math.radians(self.heading)
+                ox = max(70.0, min(890.0, self.x + math.sin(rad) * 78.0))
+                oy = max(70.0, min(530.0, self.y - math.cos(rad) * 78.0))
+            else:
+                ox, oy = float(x), float(y)
+
+            obs = {
+                "id": f"OBS-{self._obs_counter}",
+                "x": round(ox, 1),
+                "y": round(oy, 1),
+                "r": float(radius),
+            }
+            self._obs_counter += 1
+            self.obstacles.append(obs)
+            self._log("VẬT CẢN", f"Phát hiện/đặt vật cản {obs['id']} tại tọa độ ({obs['x']}, {obs['y']}).", "WARNING")
+            return obs
+
+    def clear_obstacles(self):
+        with self.lock:
+            self.obstacles.clear()
+            self._log("VẬT CẢN", "Đã dọn sạch toàn bộ vật cản trên tuyến hành lang Tầng 1.", "INFO")
+
+    # ------------------------------------------------------------------
+    # ĐỌC CẢM BIẾN THỰC TẾ HOẶC MÔ PHỎNG VẬT LÝ CHÍNH XÁC
+    # ------------------------------------------------------------------
+    def _read_sensors(self):
+        if self.is_hardware:
+            dl, dr = self.sonar_hw.read_both_cm(inter_sensor_delay=0.008)
+            dl = dl if dl is not None else 120.0
+            dr = dr if dr is not None else 120.0
+            ls = self.line_hw.read_channels()
+            return round(dl, 1), round(dr, 1), ls
+
+        # MÔ PHỎNG VẬT LÝ:
+        # 1. Tính cảm biến siêu âm Trái (-22°) & Phải (+22°) bằng Raycasting tới các vật cản
+        dl = self._sim_ultrasonic_ray(self.heading - 20.0)
+        dr = self._sim_ultrasonic_ray(self.heading + 20.0)
+
+        # 2. Tính cảm biến dò line 3 mắt TCRT5000 (3 mắt đặt trước mũi robot 12px, cách nhau 7px)
+        ls = self._sim_line_sensors()
+        return round(dl, 1), round(dr, 1), ls
+
+    def _sim_ultrasonic_ray(self, ray_deg):
+        rad = math.radians(ray_deg)
+        dx, dy = math.sin(rad), -math.cos(rad)
+        min_cm = 120.0
+
+        # Kiểm tra từng vật cản hình tròn
+        for obs in self.obstacles:
+            fx = obs["x"] - self.x
+            fy = obs["y"] - self.y
+            proj = fx * dx + fy * dy
+            if proj <= 0:
+                continue
+            perp = abs(fx * (-dy) + fy * dx)
+            hit_r = obs["r"] + 12.0  # cộng bán kính mũi cảm biến robot
+            if perp < hit_r:
+                hit_dist_px = max(2.0, proj - math.sqrt(max(0.0, hit_r * hit_r - perp * perp)))
+                dist_cm = hit_dist_px / self.PX_PER_CM
+                if dist_cm < min_cm:
+                    min_cm = dist_cm
+
+        return min_cm
+
+    def _sim_line_sensors(self):
+        """
+        Mô phỏng 3 mắt hồng ngoại TCRT5000 (Trái - Giữa - Phải) gắn trước mũi xe:
+          - Khi ở trên vạch line: mắt nằm trong bán kính 6.5px tính từ đoạn line trả về 1
+          - Khi đi qua nút ngã rẽ (is_junction=True) trong bán kính 11px: cả 3 mắt (1-1-1) cùng kích!
+        """
+        rad = math.radians(self.heading)
+        fwd_x, fwd_y = math.sin(rad), -math.cos(rad)
+        right_x, right_y = math.cos(rad), math.sin(rad)
+
+        # Kiểm tra đi qua vạch ngang ngã rẽ (Junction Cross-Bar)
+        for nid, node in MAP_NODES.items():
+            if node["is_junction"] and math.hypot(self.x - node["x"], self.y - node["y"]) <= 11.5:
+                return {"left": 1, "center": 1, "right": 1}
+
+        sensor_offsets = {
+            "left":   (self.x + fwd_x * 12.0 - right_x * 7.5, self.y + fwd_y * 12.0 - right_y * 7.5),
+            "center": (self.x + fwd_x * 12.0,                 self.y + fwd_y * 12.0),
+            "right":  (self.x + fwd_x * 12.0 + right_x * 7.5, self.y + fwd_y * 12.0 + right_y * 7.5),
+        }
+
+        result = {"left": 0, "center": 0, "right": 0}
+        for key, (sx, sy) in sensor_offsets.items():
+            for u, v in MAP_EDGES:
+                p1, p2 = MAP_NODES[u], MAP_NODES[v]
+                d, _, _ = point_to_segment_dist(sx, sy, p1["x"], p1["y"], p2["x"], p2["y"])
+                if d <= 6.2:
+                    result[key] = 1
+                    break
+        return result
+
+    # ------------------------------------------------------------------
+    # ĐIỀU KHIỂN ĐỘNG CƠ + CẬP NHẬT ODOMETRY THỜI GIAN THỰC
+    # ------------------------------------------------------------------
+    def _drive_motors(self, cmd, speed, dt):
+        spd = max(25, min(100, int(speed)))
+        step_px = (spd / 100.0) * self.MAX_SPEED_PX_S * dt
+        rot_deg = (spd / 100.0) * self.TURN_RATE_DEG_S * dt
+
+        if self.robot_hw:
+            if cmd == "forward": self.robot_hw.forward(spd)
+            elif cmd == "turn_left": self.robot_hw.turn_left(spd, diff_ratio=0.35)
+            elif cmd == "turn_right": self.robot_hw.turn_right(spd, diff_ratio=0.35)
+            elif cmd == "spin_left": self.robot_hw.spin_left(spd)
+            elif cmd == "spin_right": self.robot_hw.spin_right(spd)
+            elif cmd == "reverse": self.robot_hw.reverse(spd)
+            elif cmd == "brake": self.robot_hw.brake()
+            else: self.robot_hw.stop()
+
+        # Cập nhật Dead-Reckoning Odometry (chạy cho cả Pi 4 thật lẫn mô phỏng!)
+        if cmd == "forward":
+            rad = math.radians(self.heading)
+            self.x += math.sin(rad) * step_px
+            self.y -= math.cos(rad) * step_px
+            self.drift_px += step_px * 0.015  # sai số tích lũy nhẹ ~1.5% trước khi khớp ngã rẽ
+        elif cmd == "reverse":
+            rad = math.radians(self.heading)
+            self.x -= math.sin(rad) * step_px * 0.7
+            self.y += math.cos(rad) * step_px * 0.7
+        elif cmd == "turn_left":
+            self.heading = normalize_angle(self.heading - rot_deg * 0.55)
+            rad = math.radians(self.heading)
+            self.x += math.sin(rad) * step_px * 0.75
+            self.y -= math.cos(rad) * step_px * 0.75
+        elif cmd == "turn_right":
+            self.heading = normalize_angle(self.heading + rot_deg * 0.55)
+            rad = math.radians(self.heading)
+            self.x += math.sin(rad) * step_px * 0.75
+            self.y -= math.cos(rad) * step_px * 0.75
+        elif cmd == "spin_left":
+            self.heading = normalize_angle(self.heading - rot_deg)
+        elif cmd == "spin_right":
+            self.heading = normalize_angle(self.heading + rot_deg)
+
+        # Giới hạn biên hành lang
+        self.x = max(55.0, min(905.0, self.x))
+        self.y = max(55.0, min(545.0, self.y))
+
+        # Lưu vệt di chuyển thực tế
+        if not self.actual_trail or math.hypot(self.x - self.actual_trail[-1][0], self.y - self.actual_trail[-1][1]) >= 4.0:
+            self.actual_trail.append([round(self.x, 1), round(self.y, 1)])
+
+        return step_px
+
+    def _stop_motors(self, brake=True, disable=False):
+        if self.robot_hw:
+            if brake:
+                self.robot_hw.brake()
+            else:
+                self.robot_hw.stop()
+            if disable:
+                self.robot_hw.disable()
+
+    # ------------------------------------------------------------------
+    # VÒNG LẶP ĐIỀU KHIỂN 20 Hz (STATE MACHINE)
+    # ------------------------------------------------------------------
+    def _control_loop(self):
+        dt = 0.05
+        while not self._stop_event.is_set():
+            t0 = time.perf_counter()
+            with self.lock:
+                if self.enabled:
+                    self._step_fsm(dt)
+                else:
+                    # Vẫn cập nhật cảm biến khi đang đứng yên
+                    dl, dr, ls = self._read_sensors()
+                    self._sync_state_locked(dl, dr, ls)
+            elapsed = time.perf_counter() - t0
+            time.sleep(max(0.01, dt - elapsed))
+
+    def _step_fsm(self, dt):
+        dl, dr, ls = self._read_sensors()
+        L, C, R = ls["left"], ls["center"], ls["right"]
+        min_d = min(dl, dr)
+        speed = int(self.robot_state.get("speed", self.speed))
+        self.speed = max(35, min(100, speed))
+
+        # Xác định nút mục tiêu hiện tại trên lộ trình
+        if not self.path_nodes or self.path_idx >= len(self.path_nodes):
+            self._finish_arrival(dl, dr, ls)
+            return
+
+        goal_nid = self.path_nodes[self.path_idx]
+        goal_pt = MAP_NODES[goal_nid]
+        dist_to_goal = math.hypot(goal_pt["x"] - self.x, goal_pt["y"] - self.y)
+
+        # ==============================================================
+        # TRẠNG THÁI 1: XOAY TẠI NGÃ RẼ ĐỂ BẮT NHÁNH LINE MỚI
+        # ==============================================================
+        if self.fsm_state == "TURNING_AT_JUNCTION":
+            diff = shortest_angle_diff(self.heading, self.turn_target_heading)
+            if abs(diff) <= 6.5:
+                self.heading = self.turn_target_heading
+                self.line_ref_heading = self.turn_target_heading
+                self.fsm_state = "FOLLOW_LINE"
+                self._drive_motors("forward", self.speed * 0.7, dt)
+            elif diff < 0:
+                self._drive_motors("spin_left", 68, dt)
+            else:
+                self._drive_motors("spin_right", 68, dt)
+
+        # ==============================================================
+        # TRẠNG THÁI 2: BÁM VẠCH LINE 3 KÊNH + QUÉT VẬT CẢN + NGÃ RẼ
+        # ==============================================================
+        elif self.fsm_state == "FOLLOW_LINE":
+            # A. Phát hiện vật cản phía trước -> Bắt đầu chuỗi né & tính toán quay lại line!
+            if min_d < self.AVOID_TRIGGER_CM and dist_to_goal > 22.0:
+                self.avoid_side = -1 if dl > dr else 1  # Bên nào thoáng hơn thì né sang bên đó
+                self.line_ref_heading = normalize_angle(
+                    math.degrees(math.atan2(goal_pt["x"] - self.x, -(goal_pt["y"] - self.y)))
+                )
+                self.line_ref_start = (self.x, self.y)
+                self.line_ref_end = (goal_pt["x"], goal_pt["y"])
+                self.avoid_target_heading = normalize_angle(self.line_ref_heading + self.avoid_side * 52.0)
+                self.avoid_phase_dist = 0.0
+                self.avoid_lateral_offset = 0.0
+                self.fsm_state = "AVOID_TURN_OUT"
+                side_txt = "Phải" if self.avoid_side > 0 else "Trái"
+                self._log(
+                    "NÉ VẬT CẢN",
+                    f"Phát hiện vật cản cách {min_d:.1f} cm (L:{dl} | R:{dr}) → Đánh lái né sang {side_txt}.",
+                    "WARNING",
+                )
+                self._sync_state_locked(dl, dr, ls)
+                return
+
+            # B. Kiểm tra tới đích cuối cùng hoặc phát hiện ngã rẽ (1-1-1) -> RE-LOCALIZATION SNAP!
+            is_junction_hit = (L == 1 and C == 1 and R == 1)
+            now = time.time()
+
+            if dist_to_goal <= 12.0 or (is_junction_hit and dist_to_goal <= 28.0 and (now - self.last_junction_time) > 1.2):
+                # KHỚP LẠI TỌA ĐỘ CHUẨN CỦA NGÃ RẼ LÊN BẢN ĐỒ 2D!
+                snap_err = round(math.hypot(goal_pt["x"] - self.x, goal_pt["y"] - self.y), 1)
+                self.x = goal_pt["x"]
+                self.y = goal_pt["y"]
+                self.current_node = goal_nid
+                self.last_junction_id = goal_nid
+                self.last_junction_time = now
+                self.drift_px = 0.0
+                self.last_snap_info = {
+                    "node": goal_nid,
+                    "label": goal_pt["label"],
+                    "x": goal_pt["x"],
+                    "y": goal_pt["y"],
+                    "corrected_px": snap_err,
+                    "time": time.strftime("%H:%M:%S"),
+                    "ts": now,
+                }
+
+                # Kiểm tra đã tới điểm cuối cùng của lộ trình chưa
+                if self.path_idx >= len(self.path_nodes) - 1:
+                    self._finish_arrival(dl, dr, ls)
+                    return
+
+                # Chuyển sang nút tiếp theo trên lộ trình
+                self.path_idx += 1
+                next_nid = self.path_nodes[self.path_idx]
+                new_heading = edge_heading(goal_nid, next_nid)
+                turn_diff = shortest_angle_diff(self.heading, new_heading)
+
+                if abs(turn_diff) > 25.0:
+                    turn_txt = "Rẽ Phải" if turn_diff > 0 else "Rẽ Trái"
+                    if abs(turn_diff) > 150:
+                        turn_txt = "Quay đầu 180°"
+                    self._log(
+                        "KHỚP NGÃ RẼ",
+                        f"Nhận diện {goal_pt['label']} (1-1-1) → Hiệu chỉnh vị trí (±{snap_err}px) & {turn_txt} hướng tới {MAP_NODES[next_nid]['label']}.",
+                        "SUCCESS",
+                    )
+                    self.turn_target_heading = new_heading
+                    self.fsm_state = "TURNING_AT_JUNCTION"
+                else:
+                    self._log(
+                        "KHỚP NGÃ RẼ",
+                        f"Nhận diện {goal_pt['label']} (1-1-1) → Hiệu chỉnh vị trí (±{snap_err}px) & tiếp tục đi thẳng.",
+                        "INFO",
+                    )
+                    self.heading = new_heading
+                    self.line_ref_heading = new_heading
+                    self._drive_motors("forward", self.speed, dt)
+
+                self._sync_state_locked(dl, dr, ls)
+                return
+
+            # C. Luật điều khiển bám vạch line 3 kênh TCRT5000
+            if (L, C, R) == (0, 1, 0):
+                # Căn chỉnh nhẹ heading theo hướng đường thẳng về nút tiếp theo (ổn định mượt)
+                desired = normalize_angle(math.degrees(math.atan2(goal_pt["x"] - self.x, -(goal_pt["y"] - self.y))))
+                err = shortest_angle_diff(self.heading, desired)
+                if abs(err) < 20.0:
+                    self.heading = normalize_angle(self.heading + err * 0.25)
+                self._drive_motors("forward", self.speed, dt)
+            elif (L == 1 and R == 0):
+                self._drive_motors("turn_left", self.speed * 0.85, dt)
+            elif (R == 1 and L == 0):
+                self._drive_motors("turn_right", self.speed * 0.85, dt)
+            elif (L, C, R) == (1, 1, 1):
+                # Đang đi qua giữa vạch ngã rẽ (vừa mới khớp xong) -> tiến thẳng qua
+                self._drive_motors("forward", self.speed * 0.85, dt)
+            else:
+                # (0, 0, 0) Tạm lệch nhẹ khỏi vạch line -> tự lái hướng về đoạn line mục tiêu
+                desired = normalize_angle(math.degrees(math.atan2(goal_pt["x"] - self.x, -(goal_pt["y"] - self.y))))
+                err = shortest_angle_diff(self.heading, desired)
+                if err < -6:
+                    self._drive_motors("turn_left", self.speed * 0.75, dt)
+                elif err > 6:
+                    self._drive_motors("turn_right", self.speed * 0.75, dt)
+                else:
+                    self._drive_motors("forward", self.speed * 0.75, dt)
+
+        # ==============================================================
+        # TRẠNG THÁI 3A: NÉ VẬT CẢN - XOAY TÁCH KHỎI VẠCH LINE
+        # ==============================================================
+        elif self.fsm_state == "AVOID_TURN_OUT":
+            if min_d < self.DANGER_STOP_CM:
+                self._drive_motors("reverse", 40, dt)
+            else:
+                diff = shortest_angle_diff(self.heading, self.avoid_target_heading)
+                if abs(diff) <= 6.0:
+                    self.heading = self.avoid_target_heading
+                    self.avoid_phase_dist = 0.0
+                    self.fsm_state = "AVOID_PASS_SIDE"
+                elif diff < 0:
+                    self._drive_motors("spin_left", 70, dt)
+                else:
+                    self._drive_motors("spin_right", 70, dt)
+
+        # ==============================================================
+        # TRẠNG THÁI 3B: NÉ VẬT CẢN - VÒNG QUA BÊN HÔNG VẬT CẢN
+        # ==============================================================
+        elif self.fsm_state == "AVOID_PASS_SIDE":
+            # Giai đoạn 1: tách ngang ra khoảng ~32px (đủ vượt bán kính vật cản 15px + biên an toàn)
+            if self.avoid_phase_dist < 32.0:
+                step = self._drive_motors("forward", self.speed * 0.85, dt)
+                self.avoid_phase_dist += step
+            # Giai đoạn 2: xoay song song lại với line_ref_heading
+            elif self.avoid_phase_dist < 40.0 and abs(shortest_angle_diff(self.heading, self.line_ref_heading)) > 6.5:
+                diff = shortest_angle_diff(self.heading, self.line_ref_heading)
+                if diff < 0:
+                    self._drive_motors("spin_left", 70, dt)
+                else:
+                    self._drive_motors("spin_right", 70, dt)
+            # Giai đoạn 3: tiến song song vượt qua thân vật cản (~34px, tự mở rộng nếu siêu âm vẫn thấy vật cản)
+            elif self.avoid_phase_dist < 74.0 or min_d < self.AVOID_TRIGGER_CM:
+                if self.avoid_phase_dist < 40.0:
+                    self.heading = self.line_ref_heading
+                    self.avoid_phase_dist = 40.0
+                step = self._drive_motors("forward", self.speed * 0.85, dt)
+                self.avoid_phase_dist += step
+                if self.avoid_phase_dist > 110.0:
+                    break_to_back = True
+                else:
+                    break_to_back = False
+                if break_to_back:
+                    self.avoid_target_heading = normalize_angle(self.line_ref_heading - self.avoid_side * 46.0)
+                    self.fsm_state = "AVOID_TURN_BACK"
+            else:
+                # Đã vượt qua vật cản -> Tính toán góc xoay ngược về vạch line!
+                self.avoid_target_heading = normalize_angle(self.line_ref_heading - self.avoid_side * 46.0)
+                self.fsm_state = "AVOID_TURN_BACK"
+                self._log(
+                    "TÍNH TOÁN QUAY LẠI LINE",
+                    f"Đã vượt an toàn qua vật cản → Tính góc quay lại {self.avoid_target_heading:.0f}° để nhập lại vạch line.",
+                    "INFO",
+                )
+
+        # ==============================================================
+        # TRẠNG THÁI 3C: XOAY NGƯỢC HƯỚNG VỀ PHÍA VẠCH LINE
+        # ==============================================================
+        elif self.fsm_state == "AVOID_TURN_BACK":
+            diff = shortest_angle_diff(self.heading, self.avoid_target_heading)
+            if abs(diff) <= 6.0:
+                self.heading = self.avoid_target_heading
+                self.rejoin_timer = 0.0
+                self.fsm_state = "REJOIN_SEARCH"
+            elif diff < 0:
+                self._drive_motors("spin_left", 70, dt)
+            else:
+                self._drive_motors("spin_right", 70, dt)
+
+        # ==============================================================
+        # TRẠNG THÁI 3D: TIẾN CHẬM DÒ TÌM & BẮT LẠI VẠCH LINE
+        # ==============================================================
+        elif self.fsm_state == "REJOIN_SEARCH":
+            self.rejoin_timer += dt
+            # Nếu bất kỳ mắt dò line nào bắt lại được vạch đen -> Căn chỉnh hướng về line!
+            if L == 1 or C == 1 or R == 1:
+                self.fsm_state = "REJOIN_ALIGN"
+                self._log(
+                    "BẮT LẠI LINE",
+                    f"Cảm biến TCRT5000 ({L}-{C}-{R}) đã bắt lại vạch line! Đang căn chỉnh hướng tiếp tục hành trình.",
+                    "SUCCESS",
+                )
+            elif self.rejoin_timer > 2.8:
+                # Timeout bảo vệ: nếu vượt quá line, tự căn hướng về goal_pt
+                desired = normalize_angle(math.degrees(math.atan2(goal_pt["x"] - self.x, -(goal_pt["y"] - self.y))))
+                self.heading = desired
+                self.fsm_state = "FOLLOW_LINE"
+            else:
+                self._drive_motors("forward", self.speed * 0.75, dt)
+
+        # ==============================================================
+        # TRẠNG THÁI 3E: CĂN CHỈNH HƯỚNG SONG SONG LẠI VỚI VẠCH LINE
+        # ==============================================================
+        elif self.fsm_state == "REJOIN_ALIGN":
+            diff = shortest_angle_diff(self.heading, self.line_ref_heading)
+            if abs(diff) <= 7.0:
+                self.heading = self.line_ref_heading
+                self.fsm_state = "FOLLOW_LINE"
+            elif diff < 0:
+                self._drive_motors("spin_left", 68, dt)
+            else:
+                self._drive_motors("spin_right", 68, dt)
+
+        self._sync_state_locked(dl, dr, ls)
+
+    def _finish_arrival(self, dl, dr, ls):
+        self._stop_motors(brake=True)
+        arrived_target = self.target_name or MAP_NODES[self.current_node]["label"]
+        self._log("HOÀN THÀNH", f"Bé Robi đã bám line an toàn tới đích: {arrived_target}!", "SUCCESS")
+
+        if self.patrol_mode:
+            # Chuyển sang điểm tuần tra tiếp theo
+            self.patrol_idx = (self.patrol_idx + 1) % len(self.patrol_stops)
+            next_target = self.patrol_stops[self.patrol_idx]
+            self.fsm_state = "ARRIVED"
+            self._sync_state_locked(dl, dr, ls)
+            # Khởi động điểm tiếp theo sau một nhịp ngắn
+            threading.Timer(1.2, self._continue_patrol, args=(next_target,)).start()
+            return
+
+        self.enabled = False
+        self.fsm_state = "ARRIVED"
+        self._sync_state_locked(dl, dr, ls)
+
+    def _continue_patrol(self, next_target):
+        with self.lock:
+            if not self.patrol_mode:
+                return
+        self.start_navigation(next_target, patrol=True)
+
+    # ------------------------------------------------------------------
+    # ĐỒNG BỘ DỮ LIỆU THỜI GIAN THỰC SANG robot_state
+    # ------------------------------------------------------------------
+    def _sync_state_locked(self, dl, dr, ls):
+        min_d = round(min(dl, dr), 1)
+        self.robot_state["map_x"] = round(self.x, 1)
+        self.robot_state["map_y"] = round(self.y, 1)
+        self.robot_state["heading"] = round(self.heading, 1)
+        self.robot_state["ultrasonic_left_cm"] = dl
+        self.robot_state["ultrasonic_right_cm"] = dr
+        self.robot_state["obstacle_cm"] = min_d
+        self.robot_state["obstacle_status"] = (
+            "Nguy hiểm" if min_d < self.DANGER_STOP_CM
+            else ("Né vật cản" if min_d < self.AVOID_TRIGGER_CM else "An toàn")
+        )
+        self.robot_state["line_sensor"] = ls
+        self.robot_state["auto_mode"] = self.enabled
+        self.robot_state["patrol_mode"] = self.patrol_mode
+        self.robot_state["nav_state"] = self.fsm_state
+        self.robot_state["nav_state_label"] = self.STATE_LABELS.get(self.fsm_state, self.fsm_state)
+        self.robot_state["target_store"] = self.target_name
+        self.robot_state["active_path_nodes"] = list(self.path_nodes[self.path_idx:]) if self.enabled else []
+        self.robot_state["active_path_coords"] = [
+            [MAP_NODES[n]["x"], MAP_NODES[n]["y"]] for n in self.path_nodes[self.path_idx:]
+        ] if self.enabled else []
+        self.robot_state["actual_trail"] = list(self.actual_trail)
+        self.robot_state["obstacles"] = list(self.obstacles)
+        self.robot_state["last_snap"] = self.last_snap_info
+        self.robot_state["drift_px"] = round(self.drift_px, 1)
+
+        if self.enabled:
+            self.robot_state["direction"] = self.STATE_LABELS.get(self.fsm_state, "Đang tự hành")
+            self.robot_state["status_text"] = f"Tự hành → {self.target_name}"
+        elif self.fsm_state == "ARRIVED":
+            self.robot_state["direction"] = f"Đã đến {self.target_name}"
+            self.robot_state["status_text"] = "Đã hoàn thành lộ trình"
+        elif self.fsm_state == "EMERGENCY_STOP":
+            self.robot_state["direction"] = "DỪNG KHẨN CẤP"
+            self.robot_state["status_text"] = "Đã dừng khẩn cấp"
+
+        # Cập nhật nhãn khu vực hiện tại
+        nid, dist = find_nearest_node(self.x, self.y)
+        if dist < 45.0:
+            self.robot_state["current_location"] = f"{MAP_NODES[nid]['label']} (Tầng 1)"
+        else:
+            self.robot_state["current_location"] = "Hành Lang Chính (Tầng 1)"
