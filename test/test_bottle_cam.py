@@ -51,28 +51,46 @@ def load_interpreter():
     return itp
 
 
+def get_dequant_tensor(itp, det):
+    arr = np.squeeze(itp.get_tensor(det["index"]))
+    scale, zp = det.get("quantization", (0.0, 0))
+    if arr.dtype != np.float32 and scale and scale > 0:
+        arr = (arr.astype(np.float32) - float(zp)) * float(scale)
+    else:
+        arr = arr.astype(np.float32)
+    return arr
+
+
 def parse_outputs(itp, out_details):
     boxes = classes = scores = None
     cands = []
     for d in out_details:
-        arr = np.squeeze(itp.get_tensor(d["index"]))
+        arr = get_dequant_tensor(itp, d)
         name = d.get("name", "").lower()
         if arr.ndim == 2 and arr.shape[-1] == 4:
             boxes = arr
         elif arr.ndim == 0 or arr.size == 1:
             continue
         elif arr.ndim == 1:
-            if "score" in name:
+            if "score" in name or name.endswith(":1"):
                 scores = arr
-            elif "class" in name or "categor" in name:
+            elif "class" in name or "categor" in name or name.endswith(":2"):
                 classes = arr
             else:
                 cands.append(arr)
+
     if (scores is None or classes is None) and len(cands) >= 2:
-        if np.max(cands[0]) <= 1.01 and np.max(cands[1]) > 1.01:
-            scores, classes = cands[0], cands[1]
+        c0, c1 = cands[0], cands[1]
+        c0_is_int = bool(np.allclose(c0, np.round(c0), atol=1e-4))
+        c1_is_int = bool(np.allclose(c1, np.round(c1), atol=1e-4))
+        if c0_is_int and not c1_is_int:
+            classes, scores = c0, c1
+        elif c1_is_int and not c0_is_int:
+            scores, classes = c0, c1
+        elif np.max(c0) <= 1.01 and np.max(c1) > 1.01:
+            scores, classes = c0, c1
         else:
-            classes, scores = cands[0], cands[1]
+            classes, scores = c0, c1
     return boxes, classes, scores
 
 
@@ -105,6 +123,8 @@ def main():
     in_h, in_w = int(in_det[0]["shape"][1]), int(in_det[0]["shape"][2])
     in_dtype = in_det[0]["dtype"]
     print(f"[AI] Model input: {in_w}x{in_h}, dtype={in_dtype}")
+    for idx, od in enumerate(out_det):
+        print(f"     out[{idx}]: name={od.get('name')} shape={od['shape']} dtype={od['dtype']} quant={od.get('quantization')}")
 
     cam_type, cam = open_cam()
     has_gui = bool(os.environ.get("DISPLAY"))
@@ -141,6 +161,8 @@ def main():
             found_log = []
 
             if boxes is not None and classes is not None and scores is not None:
+                if boxes.size > 0 and np.max(boxes) > 2.0:
+                    boxes = boxes / float(in_w)
                 for i in range(len(scores)):
                     sc = float(scores[i])
                     if sc < CONF_THRESH:
@@ -157,6 +179,10 @@ def main():
 
                     cv2.rectangle(bgr, (x1, y1), (x2, y2), color, 2)
                     cv2.putText(bgr, tag, (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
+
+                if not found_log and len(scores) > 0:
+                    top_i = int(np.argmax(scores))
+                    found_log.append(f"top(ID:{int(round(float(classes[top_i])))}={float(scores[top_i]):.2f})")
 
             now = time.monotonic()
             fps = 1.0 / max(0.001, now - prev_t)

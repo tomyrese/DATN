@@ -31,10 +31,9 @@ MODEL_URL = (
     "efficientdet_lite0/int8/1/efficientdet_lite0.tflite"
 )
 
-# Trong chuẩn COCO 90-class của TFLite (EfficientDet-Lite0 / MobileNet-SSD v2):
-#   class_id = 43 là 'bottle' (chai nước). (Nếu dùng model 80-class thì đổi thành 39).
-BOTTLE_CLASS_ID = 43
-BOTTLE_CONF_THRESH = 0.42        # Ngưỡng tin cậy nhận diện chai nước
+# Hỗ trợ cả COCO 90-class (43/44) lẫn 80-class (39)
+BOTTLE_CLASS_IDS = {39, 43, 44}
+BOTTLE_CONF_THRESH = 0.35        # Ngưỡng tin cậy nhận diện chai nước
 BOTTLE_TRIGGER_H_RATIO = 0.24    # Chai chiếm >= 24% chiều cao ảnh -> đã đủ gần (~30-40cm) để bắt đầu né
 BOTTLE_CENTER_MIN_X = 0.22       # Vùng hành lang trước mặt xe (22% -> 78% bề ngang ảnh)
 BOTTLE_CENTER_MAX_X = 0.78
@@ -266,32 +265,46 @@ def create_tflite_interpreter(model_path):
     return interpreter
 
 
+def get_dequant_tensor(interpreter, det):
+    arr = np.squeeze(interpreter.get_tensor(det["index"]))
+    scale, zp = det.get("quantization", (0.0, 0))
+    if arr.dtype != np.float32 and scale and scale > 0:
+        arr = (arr.astype(np.float32) - float(zp)) * float(scale)
+    else:
+        arr = arr.astype(np.float32)
+    return arr
+
+
 def parse_tflite_detections(interpreter, output_details):
-    """Tự động map 4 tensor đầu ra (boxes, classes, scores, count) cho mọi model TFLite SSD/EfficientDet."""
+    """Tự động map & giải lượng tử 4 tensor đầu ra (boxes, classes, scores, count) của TFLite."""
     boxes = classes = scores = None
     candidates_1d = []
 
     for det in output_details:
-        arr = interpreter.get_tensor(det["index"])
+        flat = get_dequant_tensor(interpreter, det)
         name = det.get("name", "").lower()
-        flat = np.squeeze(arr)
 
         if flat.ndim == 2 and flat.shape[-1] == 4:
             boxes = flat
         elif flat.ndim == 0 or flat.size == 1:
             continue
         elif flat.ndim == 1:
-            if "score" in name:
+            if "score" in name or name.endswith(":1"):
                 scores = flat
-            elif "class" in name or "categor" in name:
+            elif "class" in name or "categor" in name or name.endswith(":2"):
                 classes = flat
             else:
                 candidates_1d.append(flat)
 
-    # Fallback phân loại theo dải giá trị nếu tên tensor không rõ
     if (scores is None or classes is None) and len(candidates_1d) >= 2:
         c0, c1 = candidates_1d[0], candidates_1d[1]
-        if np.max(c0) <= 1.01 and np.max(c1) > 1.01:
+        c0_is_int = bool(np.allclose(c0, np.round(c0), atol=1e-4))
+        c1_is_int = bool(np.allclose(c1, np.round(c1), atol=1e-4))
+        if c0_is_int and not c1_is_int:
+            classes, scores = c0, c1
+        elif c1_is_int and not c0_is_int:
+            scores, classes = c0, c1
+        elif np.max(c0) <= 1.01 and np.max(c1) > 1.01:
             scores, classes = c0, c1
         else:
             classes, scores = c0, c1
@@ -349,7 +362,9 @@ def camera_ai_worker():
     try:
         while not stop_event.is_set():
             if cam_type == "picamera2":
-                rgb = cam_obj.capture_array()
+                # picamera2 'RGB888' xuất thứ tự BGR -> đổi sang RGB cho TFLite
+                bgr = cam_obj.capture_array()
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             else:
                 ret, bgr = cam_obj.read()
                 if not ret or bgr is None:
@@ -369,10 +384,12 @@ def camera_ai_worker():
 
             best_bottle = None
             if boxes is not None and classes is not None and scores is not None:
+                if boxes.size > 0 and np.max(boxes) > 2.0:
+                    boxes = boxes / float(in_w)
                 for i in range(len(scores)):
                     score = float(scores[i])
                     cls_id = int(round(float(classes[i])))
-                    if cls_id == BOTTLE_CLASS_ID and score >= BOTTLE_CONF_THRESH:
+                    if cls_id in BOTTLE_CLASS_IDS and score >= BOTTLE_CONF_THRESH:
                         ymin, xmin, ymax, xmax = boxes[i]
                         cx = float((xmin + xmax) * 0.5)
                         bw = float(max(0.0, xmax - xmin))
