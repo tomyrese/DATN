@@ -54,7 +54,7 @@ AIN2_R = DigitalOutputDevice(16)                  # Pin 36 (đảo từ Pin 38)
 AIN1_R = DigitalOutputDevice(20)                  # Pin 38 (đảo từ Pin 36)
 
 # ==================== 4. CẤU HÌNH MÀN HÌNH OLED 1.3" ====================
-serial = i2c(port=3, address=0x3C)
+serial = i2c(port=1, address=0x3C)
 device = sh1106(serial, width=128, height=64)
 
 oled_lock = threading.Lock()
