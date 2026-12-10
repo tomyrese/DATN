@@ -18,26 +18,26 @@ SENSOR_SAMPLES = 5          # Đọc 5 lần mỗi chu kỳ, >= 3 lần đen m�
 SENSOR_SAMPLE_DELAY = 0.0002
 
 PWM_FREQ = 1000
-BASE_SPEED = 0.20           # Tốc độ đi thẳng chậm, ổn định
-SETTLE_SPEED = 0.17         # Tốc độ chậm nhẹ ngay sau khi vừa thoát cua gắt
-SETTLE_TIME = 0.16          # Thời gian ổn định hướng sau cua gắt (giây)
+BASE_SPEED = 0.18           # Tốc độ đi thẳng chậm, cực dễ kiểm soát
+SETTLE_SPEED = 0.15         # Tốc độ chậm nhẹ ngay sau khi vừa thoát cua gắt
+SETTLE_TIME = 0.18          # Thời gian ổn định hướng sau cua gắt (giây)
 
-# Tốc độ ôm cua chậm + cơ chế nhích nhịp (pulse) giúp xoay cực êm, không bị văng quá đà
-TURN_SOFT_OUTER = 0.20      # Bánh ngoài khi lệch nhẹ (1,1,0) hoặc (0,1,1)
-TURN_SOFT_INNER = 0.0       # Bánh trong thả trôi (coast)
-TURN_HARD_FWD = 0.22        # Bánh tiến khi cua gắt (1,0,0) hoặc (0,0,1)
-TURN_HARD_REV = 0.14        # Bánh lùi nhẹ khi cua gắt
-TURN_PULSE_ON = 0.040       # Nhích xoay 40ms rồi phanh hãm 35ms (giảm tốc xoay nhưng vẫn đủ lực)
-TURN_PULSE_OFF = 0.035
+# Giảm sâu tốc độ lắc trái/phải: cua nhẹ đi cong êm, cua gắt nhích 1 bên (không giật lùi mạnh)
+TURN_SOFT_OUTER = 0.18      # Bánh ngoài khi lệch nhẹ (1,1,0) hoặc (0,1,1)
+TURN_SOFT_INNER = 0.10      # Bánh trong vẫn tiến chậm -> độ lệch tốc nhỏ, không lắc mạnh
+TURN_HARD_FWD = 0.18        # Bánh tiến khi cua gắt (1,0,0) hoặc (0,0,1)
+TURN_HARD_REV = 0.0         # Không đảo chiều mạnh bánh trong (tránh quay vù qua line)
+TURN_PULSE_ON = 0.025       # Nhích xoay 25ms rồi phanh hãm 45ms -> xoay cực chậm & chắc
+TURN_PULSE_OFF = 0.045
 
-# Tìm lại line 3 giai đoạn khi mất line (0, 0, 0) - xoay theo từng nhịp chậm dễ bắt lại vạch
-SEARCH_SPEED = 0.22         # Đủ mô-men xoay 4WD nhưng cắt nhịp nên quay rất chậm
-SEARCH_PULSE_ON = 0.045     # Xoay 45ms / nghỉ phanh 45ms
-SEARCH_PULSE_OFF = 0.045
-SEARCH_PHASE1_TIME = 1.4    # GĐ1: Xoay chậm theo hướng lệch cuối (last_dir)
-SEARCH_BACKUP_TIME = 0.40   # GĐ2: Lùi chậm kéo đầu cảm biến về lại đỉnh cua nếu bị lố
-SEARCH_BACKUP_SPEED = 0.18
-LOST_TIMEOUT = 4.5          # Sau 4.5s tìm không thấy mới dừng an toàn
+# Tìm lại line 3 giai đoạn khi mất line (0, 0, 0) - nhích xoay thật chậm để mắt kịp bắt vạch
+SEARCH_SPEED = 0.18         # Tốc độ xoay thấp kết hợp nhịp ngắn
+SEARCH_PULSE_ON = 0.025     # Xoay 25ms / nghỉ phanh 65ms
+SEARCH_PULSE_OFF = 0.065
+SEARCH_PHASE1_TIME = 2.0    # GĐ1: Quét chậm theo hướng lệch cuối (last_dir)
+SEARCH_BACKUP_TIME = 0.45   # GĐ2: Lùi chậm kéo đầu cảm biến về lại đỉnh cua nếu bị lố
+SEARCH_BACKUP_SPEED = 0.15
+LOST_TIMEOUT = 6.0          # Sau 6.0s tìm không thấy mới dừng an toàn
 
 # Xử lý gặp cả 3 mắt đen (1, 1, 1)
 STOP_ON_ALL_BLACK = True
@@ -315,10 +315,10 @@ try:
             lost_since = None
             all_black_since = None
             if last_dir < 0:
-                speed_l, speed_r = 0.12, 0.20
+                speed_l, speed_r = 0.11, 0.17
                 status_text = "NHANH Y <- TRAI"
             else:
-                speed_l, speed_r = 0.20, 0.12
+                speed_l, speed_r = 0.17, 0.11
                 status_text = "NHANH Y -> PHAI"
 
         else:
