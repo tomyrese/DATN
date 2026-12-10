@@ -77,13 +77,11 @@ robot_state = {
     "battery_percent": 88,
     "battery_voltage": 11.85,
     "emotion": "happy",          # happy, laughing, waving, thinking, talking, love
-    "compartment_1": "ĐANG KHÓA",
-    "compartment_2": "ĐANG KHÓA",
-    "current_location": "Ngã tư Trung Tâm (Trạm Sạc / A-11) (Tầng 1)",
+    "current_location": "Sảnh Trung Tâm (Bàn A-11) — Tầng 1",
     "obstacle_status": "An toàn",
     "obstacle_cm": 45.0,
-    "map_x": 460.0,
-    "map_y": 270.0,
+    "map_x": 580.0,
+    "map_y": 380.0,
     "heading": 0.0,
     "target_store": None,
     "last_command_time": time.time()
@@ -111,6 +109,30 @@ def save_json(filepath, data):
     except Exception:
         return False
 
+def sync_mission_workflow_with_navigator():
+    """Tự động cập nhật trạng thái đơn giao giữa các cửa hàng khi robot đến điểm lấy / điểm giao"""
+    if not navigator:
+        return
+    missions = load_json(MISSIONS_FILE, [])
+    changed = False
+    nav_state = str(robot_state.get("nav_state", "IDLE")).upper()
+    nav_target = str(robot_state.get("target_store") or "")
+
+    for m in missions:
+        st = m.get("status")
+        if st == "GOING_TO_PICKUP" and nav_state == "ARRIVED" and nav_target.lower() == str(m.get("store", "")).lower():
+            m["status"] = "AT_PICKUP"
+            changed = True
+            add_system_log("GIAO HÀNG", f"Robot đã đến điểm lấy hàng '{m.get('store')}' cho đơn #{m.get('id')}. Chờ đặt hàng lên nóc.", "INFO")
+        elif st == "GOING_TO_DROPOFF" and nav_state == "ARRIVED" and nav_target.lower() == str(m.get("destination", "")).lower():
+            m["status"] = "AT_DROPOFF"
+            changed = True
+            add_system_log("GIAO HÀNG", f"Robot đã đến cửa hàng nhận '{m.get('destination')}' cho đơn #{m.get('id')}. Chờ nhân viên nhận đồ.", "SUCCESS")
+
+    if changed:
+        save_json(MISSIONS_FILE, missions)
+
+
 active_sessions = load_json(SESSIONS_FILE, {})
 
 # ========================================================
@@ -136,7 +158,7 @@ def build_scoped_ai_context(role, query):
     public_mall_info = (
         "- Bản đồ hoạt động: Tầng 1 - Sảnh Chính & Khu Ẩm Thực/Mua Sắm MegaMall.\n"
         "- Cánh Tây (Bên Trái): Highlands Coffee (Tây Bắc), Phúc Long Tea (Tây Nam), Nhà vệ sinh (WC) & Thang máy (Góc Tây Nam).\n"
-        "- Khu Trung Tâm: Sảnh chính, Trạm sạc Bé Robi, 6 bàn ăn phục vụ tại chỗ (Bàn A-01, A-02, A-03, A-10, A-11, A-12), Quầy Lễ Tân & Cổng Vào Chính.\n"
+        "- Khu Trung Tâm: Sảnh chính, 6 bàn ăn phục vụ tại chỗ (Bàn A-01, A-02, A-03, A-10, A-11, A-12), Quầy Lễ Tân & Cổng Vào Chính.\n"
         "- Cánh Đông (Bên Phải): Thời trang Zara Quốc Tế (Đông Bắc), Uniqlo LifeWear (Đông Trung Tâm), Siêu Thị MegaMarket (Đông Nam)."
     )
 
@@ -152,7 +174,7 @@ def build_scoped_ai_context(role, query):
             missions = load_json(MISSIONS_FILE, [])
             matched = next((m for m in missions if m.get("otp") == otp), None)
             if matched:
-                order_info = f"\nThông tin đơn hàng của quý khách: Món hàng '{matched.get('item')}' từ '{matched.get('store')}' đang ở trạng thái '{matched.get('status')}'. Khi robot đến vị trí, quý khách nhập mã {otp} để mở hộc số {matched.get('compartment')} nhé ạ!"
+                order_info = f"\nThông tin đơn hàng của quý khách: Món hàng '{matched.get('item')}' từ '{matched.get('store')}' đang ở trạng thái '{matched.get('status')}'. Khi robot đến vị trí, quý khách lấy đồ đặt trên khay nóc robot và nhập mã {otp} để xác nhận nhé ạ!"
             else:
                 order_info = f"\nDạ mã OTP {otp} hiện không tìm thấy đơn hàng nào đang chờ giao. Quý khách vui lòng kiểm tra lại tin nhắn hoặc liên hệ quầy dịch vụ Tầng 1 ạ."
         else:
@@ -164,7 +186,7 @@ def build_scoped_ai_context(role, query):
     elif role == "manager":
         # Nhân viên Quản lý: Được xem tóm tắt các đơn hàng đang hoạt động trong TTTM
         missions = load_json(MISSIONS_FILE, [])
-        active_list = [f"- Đơn {m.get('id')}: {m.get('store')} gửi {m.get('customer')} ({m.get('destination')}), Hộc #{m.get('compartment')}, Trạng thái: {m.get('status')}" for m in missions if m.get('status') in ['EN_ROUTE', 'ARRIVED', 'PENDING']]
+        active_list = [f"- Đơn {m.get('id')}: {m.get('store')} gửi {m.get('customer')} ({m.get('destination')}), Trạng thái: {m.get('status')}" for m in missions if m.get('status') in ['EN_ROUTE', 'ARRIVED', 'PENDING']]
         summary = "\n".join(active_list) if active_list else "Hiện không có đơn giao hàng nào đang chờ."
         return f"THÔNG TIN VẬN HÀNH DÀNH CHO NHÂN VIÊN QUẢN LÝ:\n{public_mall_info}\n\nDANH SÁCH ĐƠN HÀNG ĐANG ĐIỀU PHỐI:\n{summary}"
 
@@ -194,7 +216,7 @@ def generate_robi_reply(role, query):
     # Hướng dẫn nhận hàng
     if any(k in q for k in ["nhận hàng", "mở hộc", "lấy đồ", "mở tủ", "mã otp", "nhập mã", "mã pin"]):
         return {
-            "reply": "Dạ để nhận đồ, anh/chị chỉ cần chọn mục 'Nhận Hàng' trên thanh menu, sau đó nhập 6 số mã PIN mà quán đã gửi. Hộc chứa tương ứng (Hộc 1 hoặc Hộc 2) sẽ tự động bật mở ngay ạ!",
+            "reply": "Dạ món đồ của anh/chị được đặt ngay ngắn trên khay phía trên nóc robot ạ! Anh/chị lấy đồ rồi vào mục 'Nhận hàng' nhập 6 số mã xác nhận để hoàn tất đơn nhé ạ!",
             "emotion": "happy"
         }
 
@@ -222,7 +244,7 @@ def generate_robi_reply(role, query):
     # Tình trạng của Robi
     if any(k in q for k in ["khỏe không", "pin", "robot", "mệt không", "đang ở đâu"]):
         return {
-            "reply": f"Dạ em Robi đang tràn đầy năng lượng luôn ạ! Mức pin hiện tại đạt {robot_state['battery_percent']}%, hai khoang chứa đồ đã sẵn sàng và em đang đứng tại {robot_state['current_location']} để chờ đón quý khách đây ạ!",
+            "reply": f"Dạ em Robi đang tràn đầy năng lượng luôn ạ! Mức pin hiện tại đạt {robot_state['battery_percent']}%, khay đặt đồ trên nóc đã sẵn sàng và em đang đứng tại {robot_state['current_location']} để chờ đón quý khách đây ạ!",
             "emotion": "love"
         }
 
@@ -235,7 +257,7 @@ def generate_robi_reply(role, query):
         m = next((item for item in missions if item.get("otp") == otp), None)
         if m:
             return {
-                "reply": f"Dạ em tìm thấy đơn rồi ạ! Món '{m.get('item')}' do quán '{m.get('store')}' gửi cho anh/chị đang ở trạng thái '{m.get('status')}'. Khi em Robi tới bàn, anh/chị chỉ cần nhập lại mã {otp} để hộc số {m.get('compartment')} mở ra nhé!",
+                "reply": f"Dạ em tìm thấy đơn rồi ạ! Món '{m.get('item')}' do quán '{m.get('store')}' gửi cho anh/chị đang ở trạng thái '{m.get('status')}'. Khi em Robi tới bàn, anh/chị lấy đồ trên khay nóc robot và nhập mã {otp} để xác nhận nhé!",
                 "emotion": "happy"
             }
         else:
@@ -357,9 +379,10 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                 robot_state["obstacle_status"] = "Nguy hiểm" if dist < 18 else ("Cảnh báo" if dist < 35 else "An toàn")
 
             robot_state["oled_i2c"] = f"0x{OLED_I2C_CONFIG['I2C_ADDRESS']:02X} (SDA:GPIO{OLED_I2C_CONFIG['SDA_PIN']}, SCL:GPIO{OLED_I2C_CONFIG['SCL_PIN']})"
+            sync_mission_workflow_with_navigator()
 
             missions = load_json(MISSIONS_FILE, [])
-            pending_count = len([m for m in missions if m.get("status") in ["EN_ROUTE", "ARRIVED", "PENDING"]])
+            pending_count = len([m for m in missions if m.get("status") in ["GOING_TO_PICKUP", "AT_PICKUP", "GOING_TO_DROPOFF", "AT_DROPOFF", "EN_ROUTE", "ARRIVED", "PENDING"]])
             completed_count = len([m for m in missions if m.get("status") == "COMPLETED"])
 
             resp_data = dict(robot_state)
@@ -402,6 +425,7 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             return
 
         elif path == "/api/missions":
+            sync_mission_workflow_with_navigator()
             user = self._get_auth_user()
             missions = load_json(MISSIONS_FILE, [])
 
@@ -414,7 +438,6 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                         "store": m.get("store"),
                         "destination": m.get("destination"),
                         "status": m.get("status"),
-                        "compartment": m.get("compartment"),
                         "item": m.get("item")
                         # Ẩn customer, phone và otp đối với khách vãng lai
                     })
@@ -542,85 +565,138 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             self._send_json({"status": "success", "success": True, "reply": res["reply"], "emotion": res["emotion"]})
             return
 
-        # 4. Mở hộc nhận hàng bằng mã OTP (Dành cho khách hàng)
-        elif path == "/api/missions/unlock":
-            input_otp = str(body.get("otp", "")).strip()
-            if not input_otp or len(input_otp) != 6:
-                self._send_json({"error": "Vui lòng nhập đúng 6 số mã OTP.", "success": False}, 400)
+        # 4A. Xác nhận đã đặt hàng lên nóc robot -> Chỉ cho phép khi robot ĐÃ ĐẾN điểm lấy (AT_PICKUP)
+        elif path == "/api/missions/loaded":
+            user = self._get_auth_user()
+            if not user or user.get("role") not in ["admin", "manager"]:
+                self._send_json({"error": "Chỉ Điều phối viên hoặc Quản trị viên mới có quyền xác nhận đặt hàng."}, 403)
                 return
 
+            sync_mission_workflow_with_navigator()
+            mission_id = str(body.get("missionId", "")).strip()
             missions = load_json(MISSIONS_FILE, [])
-            matched = next((m for m in missions if m.get("otp") == input_otp and m.get("status") in ["EN_ROUTE", "ARRIVED", "PENDING"]), None)
+            matched = next((m for m in missions if m.get("id") == mission_id), None)
+            if not matched:
+                self._send_json({"error": "Không tìm thấy đơn hàng cần xác nhận."}, 404)
+                return
+            if matched.get("status") == "GOING_TO_PICKUP":
+                self._send_json({"error": f"Bé Robi vẫn đang trên đường đến {matched.get('store')}. Vui lòng đợi robot đến nơi rồi mới đặt hàng."}, 400)
+                return
+            if matched.get("status") != "AT_PICKUP":
+                self._send_json({"error": "Đơn hàng này không ở trạng thái chờ đặt hàng lên nóc."}, 400)
+                return
 
-            if matched:
-                matched["status"] = "COMPLETED"
-                matched["completedAt"] = datetime.datetime.now().isoformat()
-                save_json(MISSIONS_FILE, missions)
+            matched["status"] = "GOING_TO_DROPOFF"
+            matched["loadedAt"] = datetime.datetime.now().strftime("%H:%M:%S")
+            save_json(MISSIONS_FILE, missions)
 
-                comp = matched.get("compartment", 1)
-                if comp == 1: robot_state["compartment_1"] = "ĐÃ MỞ"
-                else: robot_state["compartment_2"] = "ĐÃ MỞ"
-                robot_state["emotion"] = "laughing"
+            dest_store = matched.get("destination", "Zara Quốc Tế")
+            robot_state["nav_state"] = "FOLLOW_LINE"
+            robot_state["target_store"] = dest_store
+            nav_path = []
+            if navigator:
+                nav_res = navigator.start_navigation(dest_store, patrol=False)
+                nav_path = nav_res.get("path", [])
 
-                add_system_log("HỘC CHỨA", f"Khách nhập đúng mã PIN {input_otp}, mở hộc {comp} ({matched.get('item')}).", "SUCCESS")
-
-                self._send_json({
-                    "status": "success",
-                    "success": True,
-                    "message": f"Mã chính xác! Khoang số {comp} đã mở. Em Robi chúc quý khách nhận đồ vui vẻ ạ!",
-                    "compartment": comp,
-                    "store": matched.get("store"),
-                    "item": matched.get("item")
-                })
-            else:
-                self._send_json({"error": "Mã OTP không đúng hoặc đơn hàng đã nhận rồi ạ.", "success": False, "message": "Mã PIN không đúng hoặc đơn hàng đã hoàn tất trước đó."}, 404)
+            robot_state["emotion"] = "happy"
+            add_system_log("GIAO HÀNG", f"Đã đặt hàng đơn #{matched['id']} lên nóc robot. Robot bắt đầu chạy tới '{dest_store}'.", "INFO")
+            self._send_json({
+                "status": "success",
+                "success": True,
+                "message": f"Đã xác nhận đặt hàng! Bé Robi đang di chuyển đến {dest_store}.",
+                "mission": matched,
+                "path": nav_path
+            })
             return
 
-        # 5. Tạo đơn giao hàng mới (Quản lý)
+        # 4B. Nhân viên cửa hàng nhận xác nhận đã lấy đồ -> Chỉ cho phép khi robot ĐÃ ĐẾN cửa hàng nhận (AT_DROPOFF)
+        elif path in ["/api/missions/complete", "/api/missions/confirm", "/api/missions/unlock"]:
+            sync_mission_workflow_with_navigator()
+            mission_id = str(body.get("missionId", "")).strip()
+            missions = load_json(MISSIONS_FILE, [])
+
+            matched = next((m for m in missions if m.get("id") == mission_id), None) if mission_id else next((m for m in missions if m.get("status") == "AT_DROPOFF"), None)
+
+            if not matched:
+                self._send_json({"error": "Hiện không có đơn hàng nào đang chờ hoàn tất trên robot.", "success": False}, 404)
+                return
+
+            if matched.get("status") != "AT_DROPOFF":
+                self._send_json({"error": f"Bé Robi vẫn đang di chuyển tới {matched.get('destination')}. Vui lòng đợi robot đến nơi rồi mới xác nhận kết thúc đơn.", "success": False}, 400)
+                return
+
+            matched["status"] = "COMPLETED"
+            matched["completedAt"] = datetime.datetime.now().strftime("%H:%M - %d/%m/%Y")
+            save_json(MISSIONS_FILE, missions)
+
+            if navigator:
+                navigator.stop_navigation(emergency=False)
+
+            robot_state["emotion"] = "laughing"
+            add_system_log("GIAO HÀNG", f"Nhân viên '{matched.get('destination')}' đã xác nhận nhận đơn #{matched.get('id')} ({matched.get('item')}). Hoàn tất đơn.", "SUCCESS")
+
+            self._send_json({
+                "status": "success",
+                "success": True,
+                "message": f"Đơn hàng #{matched.get('id')} đã được giao xong tại {matched.get('destination')}!",
+                "store": matched.get("store"),
+                "destination": matched.get("destination"),
+                "item": matched.get("item")
+            })
+            return
+
+        # 5. Tạo đơn giao hàng nội bộ giữa các cửa hàng -> Robot tự động chạy tới cửa hàng lấy hàng
         elif path in ["/api/missions/create", "/api/missions"]:
             user = self._get_auth_user()
             if not user or user.get("role") not in ["admin", "manager"]:
-                self._send_json({"error": "Chỉ Quản lý mới có quyền tạo đơn giao hàng."}, 403)
+                self._send_json({"error": "Chỉ Điều phối viên hoặc Quản trị viên mới có quyền tạo đơn giao hàng."}, 403)
                 return
 
             store = body.get("store", "").strip()
             destination = body.get("destination", "").strip()
-            customer = body.get("customer", "").strip()
+            receiver = (body.get("receiver") or body.get("customer") or "").strip()
             item = body.get("item", "").strip()
-            compartment = int(body.get("compartment", 1))
 
             if not store or not destination or not item:
-                self._send_json({"error": "Vui lòng nhập đầy đủ gian hàng, nơi nhận và món đồ."}, 400)
+                self._send_json({"error": "Vui lòng chọn cửa hàng lấy, cửa hàng nhận và nhập nội dung hàng hóa."}, 400)
                 return
 
-            raw_otp = str(body.get("otp", "")).strip()
-            otp = raw_otp if (len(raw_otp) == 6 and raw_otp.isdigit()) else str(secrets.randbelow(900000) + 100000)
-            missions = load_json(MISSIONS_FILE, [])
+            if store.lower() == destination.lower():
+                self._send_json({"error": "Cửa hàng lấy hàng và cửa hàng nhận hàng không được trùng nhau."}, 400)
+                return
 
+            missions = load_json(MISSIONS_FILE, [])
             new_m = {
                 "id": f"ĐƠN-{len(missions)+1:03d}",
                 "store": store,
                 "destination": destination,
-                "customer": customer or "Khách tại bàn",
-                "phone": body.get("phone", ""),
+                "customer": receiver or f"Nhân viên {destination}",
                 "item": item,
-                "otp": otp,
-                "compartment": compartment,
-                "status": "EN_ROUTE",
+                "status": "GOING_TO_PICKUP",
                 "createdAt": datetime.datetime.now().strftime("%H:%M - %d/%m/%Y")
             }
             missions.insert(0, new_m)
             save_json(MISSIONS_FILE, missions)
 
-            if compartment == 1: robot_state["compartment_1"] = "ĐANG KHÓA"
-            else: robot_state["compartment_2"] = "ĐANG KHÓA"
+            robot_state["nav_state"] = "FOLLOW_LINE"
+            robot_state["target_store"] = store
+            nav_path = []
+            if navigator:
+                nav_res = navigator.start_navigation(store, patrol=False)
+                nav_path = nav_res.get("path", [])
 
-            add_system_log("GIAO HÀNG", f"Cửa hàng '{store}' tạo đơn #{new_m['id']}: {item} -> {destination} (Hộc {compartment}, Mã PIN: {otp}).", "INFO")
+            add_system_log("GIAO HÀNG", f"Tạo đơn nội bộ #{new_m['id']}: {store} → {destination} ({item}). Robot đang tới điểm lấy hàng.", "INFO")
 
-            self._send_json({"status": "success", "success": True, "message": f"Đã giao việc cho Robi! Mã nhận đồ: {otp}", "mission": new_m})
+            self._send_json({
+                "status": "success",
+                "success": True,
+                "message": f"Đã tạo đơn #{new_m['id']}! Bé Robi đang tự động di chuyển đến {store} để lấy hàng.",
+                "mission": new_m,
+                "path": nav_path
+            })
             return
 
-        # 6. Điều khiển di chuyển Robot & Mở hộc khẩn cấp
+        # 6. Điều khiển di chuyển Robot
         elif path in ["/api/control", "/api/motor/control"]:
             user = self._get_auth_user()
             if not user or user.get("role") not in ["admin", "manager"]:
@@ -628,14 +704,6 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                 return
 
             action = body.get("action", "stop").lower()
-
-            if action == "unlock_compartment":
-                comp = int(body.get("compartment", 1))
-                if comp == 1: robot_state["compartment_1"] = "ĐÃ MỞ"
-                else: robot_state["compartment_2"] = "ĐÃ MỞ"
-                add_system_log("HỘC CHỨA", f"Nhân viên mở khẩn cấp hộc chứa số {comp}.", "WARNING")
-                self._send_json({"status": "ok", "success": True, "message": f"Đã mở khẩn cấp hộc {comp}."})
-                return
 
             # Điều hướng tự hành thời gian thực tới gian hàng đích (bám line + né vật cản + khớp ngã rẽ)
             if action == "navigate_to":
@@ -698,9 +766,9 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                 map_x += math.cos(rad) * (step * 0.7)
                 map_y += math.sin(rad) * (step * 0.7)
 
-            # Giới hạn trong khuôn viên siêu thị (50 <= x <= 910, 50 <= y <= 550)
-            map_x = max(50.0, min(910.0, map_x))
-            map_y = max(50.0, min(550.0, map_y))
+            # Giới hạn trong khuôn viên siêu thị (60 <= x <= 1140, 60 <= y <= 700)
+            map_x = max(60.0, min(1140.0, map_x))
+            map_y = max(60.0, min(700.0, map_y))
 
             robot_state["heading"] = round(heading, 1)
             robot_state["map_x"] = round(map_x, 1)
@@ -752,19 +820,34 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             })
             return
 
-        # 6B. Điều hướng tự hành thời gian thực (Bám line + Né vật cản + Khớp ngã rẽ)
+        # 6B. Điều hướng tự hành thời gian thực (Khách hàng được nhờ dẫn đường tới cửa hàng; Tuần tra chỉ dành cho Quản lý)
         elif path == "/api/nav/start":
             user = self._get_auth_user()
-            if not user or user.get("role") not in ["admin", "manager"]:
-                self._send_json({"error": "Chỉ Quản lý mới có quyền kích hoạt chế độ tự hành."}, 403)
+            is_staff = bool(user and user.get("role") in ["admin", "manager"])
+            if body.get("patrol") and not is_staff:
+                self._send_json({"error": "Chỉ Điều phối viên hoặc Quản trị viên mới có quyền bật chế độ tuần tra."}, 403)
                 return
             if not navigator:
                 self._send_json({"error": "Bộ điều hướng tự hành chưa sẵn sàng."}, 500)
                 return
+
+            # Nếu là khách nhờ dẫn đường trong lúc robot đang bận giao hàng nội bộ
+            if not is_staff:
+                missions = load_json(MISSIONS_FILE, [])
+                busy = any(m.get("status") in ["GOING_TO_PICKUP", "GOING_TO_DROPOFF"] for m in missions)
+                if busy:
+                    self._send_json({"error": "Bé Robi hiện đang bận giao đơn hàng nội bộ. Quý khách vui lòng đợi trong giây lát nhé!"}, 409)
+                    return
+
             if body.get("patrol"):
                 res = navigator.start_patrol()
             else:
-                res = navigator.start_navigation(body.get("target", "Highlands Coffee"), patrol=False)
+                target = body.get("target", "Highlands Coffee")
+                robot_state["nav_state"] = "FOLLOW_LINE"
+                robot_state["target_store"] = target
+                res = navigator.start_navigation(target, patrol=False)
+                if not is_staff:
+                    add_system_log("DẪN ĐƯỜNG", f"Khách hàng nhờ Bé Robi dẫn đường đến {target}.", "INFO")
             self._send_json(res)
             return
 

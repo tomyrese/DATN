@@ -58,20 +58,20 @@ RIGHT_MOTORS_CONFIG = {
 
 # ==============================================================================
 # 3. BẢNG ÁNH XẠ CHÂN 2 CẢM BIẾN SIÊU ÂM HC-SR04 (U_US1 TRÁI & U_US2 PHẢI)
-# Nguồn nuôi VCC = /+5V_PWR (Header Pin 2 & 4).
-# Chân Echo 5V được hạ áp qua cầu phân áp R1/R2 (1kΩ/2kΩ) và R3/R4 (1kΩ/2kΩ)
-# xuống 3.33V an toàn tuyệt đối cho GPIO Raspberry Pi 4.
+# Nguồn nuôi VCC = /+3V3_LOGIC (Header Pin 1, 3.3V).
+# Do sử dụng nguồn 3.3V, chân Echo xuất mức logic 3.3V nối thẳng vào GPIO
+# Raspberry Pi 4 (không cần mạch cầu phân áp).
 # ==============================================================================
 ULTRASONIC_CONFIG = {
     # Cảm biến siêu âm Trái (U_US1)
     "LEFT": {
         "TRIG_PIN": 17,  # Header Pin 11 (BCM GPIO 17) -> /TRIG_L
-        "ECHO_PIN": 27,  # Header Pin 13 (BCM GPIO 27) -> /ECHO_L (qua R1 1k / R2 2k)
+        "ECHO_PIN": 27,  # Header Pin 13 (BCM GPIO 27) -> /ECHO_L (trực tiếp 3.3V)
     },
     # Cảm biến siêu âm Phải (U_US2)
     "RIGHT": {
         "TRIG_PIN": 23,  # Header Pin 16 (BCM GPIO 23) -> /TRIG_R
-        "ECHO_PIN": 24,  # Header Pin 18 (BCM GPIO 24) -> /ECHO_R (qua R3 1k / R4 2k)
+        "ECHO_PIN": 24,  # Header Pin 18 (BCM GPIO 24) -> /ECHO_R (trực tiếp 3.3V)
     }
 }
 
@@ -130,16 +130,16 @@ LINE_SENSOR_PHYSICAL_PINS = {
 
 # Danh mục tổng hợp toàn bộ 19 chân kết nối trên Socket 40-pin U_PI4
 SCHEMATIC_PINOUT_TABLE = [
-    {"pin": 1,  "net": "/+3V3_LOGIC", "bcm": "-",       "voltage": "3.3V", "device": "U_TB1, U_TB2 (VCC/STBY), U_LINE, J_OLED"},
-    {"pin": 2,  "net": "/+5V_PWR",    "bcm": "-",       "voltage": "5.1V", "device": "Ngõ ra Buck XL4015 (U1) cấp nguồn Pi 4 & HC-SR04"},
+    {"pin": 1,  "net": "/+3V3_LOGIC", "bcm": "-",       "voltage": "3.3V", "device": "U_TB1, U_TB2 (VCC/STBY), U_US1, U_US2 (HC-SR04), U_LINE, J_OLED"},
+    {"pin": 2,  "net": "/+5V_PWR",    "bcm": "-",       "voltage": "5.1V", "device": "Ngõ ra Buck XL4015 (U1) cấp nguồn Raspberry Pi 4"},
     {"pin": 3,  "net": "/I2C_SDA",    "bcm": "GPIO 2",  "voltage": "3.3V", "device": "J_OLED Pad 4 (Dữ liệu I2C SDA màn hình OLED 1.3\")"},
     {"pin": 4,  "net": "/+5V_PWR",    "bcm": "-",       "voltage": "5.1V", "device": "Ngõ ra Buck XL4015 (U1) song song Pin 2"},
     {"pin": 5,  "net": "/I2C_SCL",    "bcm": "GPIO 3",  "voltage": "3.3V", "device": "J_OLED Pad 3 (Xung nhịp I2C SCL màn hình OLED 1.3\")"},
     {"pin": 6,  "net": "GND",         "bcm": "-",       "voltage": "0V",   "device": "Nhánh Mass công suất Star-Tree GND"},
     {"pin": 11, "net": "/TRIG_L",     "bcm": "GPIO 17", "voltage": "3.3V", "device": "U_US1 Pad 2 (Xung kích siêu âm Trái HC-SR04)"},
-    {"pin": 13, "net": "/ECHO_L",     "bcm": "GPIO 27", "voltage": "3.33V","device": "Cầu phân áp R1(1k)/R2(2k) từ Echo siêu âm Trái"},
+    {"pin": 13, "net": "/ECHO_L",     "bcm": "GPIO 27", "voltage": "3.3V", "device": "U_US1 Pad 3 (Xung phản hồi Echo siêu âm Trái 3.3V trực tiếp)"},
     {"pin": 16, "net": "/TRIG_R",     "bcm": "GPIO 23", "voltage": "3.3V", "device": "U_US2 Pad 2 (Xung kích siêu âm Phải HC-SR04)"},
-    {"pin": 18, "net": "/ECHO_R",     "bcm": "GPIO 24", "voltage": "3.33V","device": "Cầu phân áp R3(1k)/R4(2k) từ Echo siêu âm Phải"},
+    {"pin": 18, "net": "/ECHO_R",     "bcm": "GPIO 24", "voltage": "3.3V", "device": "U_US2 Pad 3 (Xung phản hồi Echo siêu âm Phải 3.3V trực tiếp)"},
     {"pin": 19, "net": "/LINE_L",     "bcm": "GPIO 10", "voltage": "3.3V", "device": "U_LINE Pad 4 (Cảm biến dò line TCRT5000 kênh Trái)"},
     {"pin": 21, "net": "/LINE_C",     "bcm": "GPIO 9",  "voltage": "3.3V", "device": "U_LINE Pad 3 (Cảm biến dò line TCRT5000 kênh Giữa)"},
     {"pin": 23, "net": "/LINE_R",     "bcm": "GPIO 11", "voltage": "3.3V", "device": "U_LINE Pad 2 (Cảm biến dò line TCRT5000 kênh Phải)"},

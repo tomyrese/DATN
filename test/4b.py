@@ -10,8 +10,8 @@ AIN1_L = DigitalOutputDevice(26)                  # Pin 37
 
 # ==================== TB6612 PHẢI (U_TB2) ====================
 PWMA_R = PWMOutputDevice(12, frequency=PWM_FREQ)  # Pin 32
-AIN2_R = DigitalOutputDevice(20)                  # Pin 38
-AIN1_R = DigitalOutputDevice(16)                  # Pin 36
+AIN2_R = DigitalOutputDevice(16)                  # Pin 36 (đảo từ Pin 38 để đổi chiều quay)
+AIN1_R = DigitalOutputDevice(20)                  # Pin 38 (đảo từ Pin 36 để đổi chiều quay)
 
 
 def drive_motor(in1, in2, pwm, speed):

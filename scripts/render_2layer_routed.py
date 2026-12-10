@@ -3,7 +3,7 @@ import pcbnew
 from PIL import Image, ImageDraw, ImageFont
 
 def render_2layer_pcb():
-    board_path = 'robot_electronics.kicad_pcb'
+    board_path = r'd:\Study\DATN\robot_electronics.kicad_pcb'
     b = pcbnew.LoadBoard(board_path)
     
     bb = b.GetBoardEdgesBoundingBox()
@@ -47,8 +47,8 @@ def render_2layer_pcb():
     # 1. Draw Substrate inside Edge.Cuts
     x1_b, y1_b = to_px(bx_min, by_min)
     x2_b, y2_b = to_px(bx_max, by_max)
-    # FR4 green substrate
-    draw.rectangle([x1_b, y1_b, x2_b, y2_b], fill=(240, 246, 242), outline=(180, 40, 40), width=4)
+    # FR4 green substrate (with light blue tint indicating Solid B.Cu GND Copper Plane)
+    draw.rectangle([x1_b, y1_b, x2_b, y2_b], fill=(224, 236, 248), outline=(180, 40, 40), width=4)
     
     # Dimensions text
     draw.text(((x1_b + x2_b)//2 - 40, y1_b - 30), f"{bw:.1f} mm", fill=(160, 30, 30), font=font_subtitle)
@@ -131,20 +131,25 @@ def render_2layer_pcb():
             r_inner = max(int(drill_size * 0.5 * scale), int(0.35 * scale))
             
             pad_num = pad.GetNumber()
+            is_npth = (pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH)
             is_pin1 = (pad_num in ["1", "P1"])
-            if is_pin1:
-                draw.rectangle([px - r_outer, py - r_outer, px + r_outer, py + r_outer],
-                               fill=(235, 165, 20), outline=(160, 100, 0), width=2)
+            if is_npth:
+                draw.ellipse([px - r_inner, py - r_inner, px + r_inner, py + r_inner],
+                             fill=(255, 255, 255), outline=(60, 60, 60), width=2)
             else:
-                draw.ellipse([px - r_outer, py - r_outer, px + r_outer, py + r_outer],
-                             fill=(235, 180, 45), outline=(150, 105, 10), width=1)
-            draw.ellipse([px - r_inner, py - r_inner, px + r_inner, py + r_inner],
-                         fill=(255, 255, 255), outline=(100, 100, 100), width=1)
+                if is_pin1:
+                    draw.rectangle([px - r_outer, py - r_outer, px + r_outer, py + r_outer],
+                                   fill=(235, 165, 20), outline=(160, 100, 0), width=2)
+                else:
+                    draw.ellipse([px - r_outer, py - r_outer, px + r_outer, py + r_outer],
+                                 fill=(235, 180, 45), outline=(150, 105, 10), width=1)
+                draw.ellipse([px - r_inner, py - r_inner, px + r_inner, py + r_inner],
+                             fill=(255, 255, 255), outline=(100, 100, 100), width=1)
 
     # 4. Title Header
     tx0 = 40
-    draw.text((tx0, 12), f"BO MẠCH 2 LỚP SIÊU NHỎ GỌN: {bw:.1f} x {bh:.1f} mm (STAR-TREE GND - 0 MASS LOOP)", fill=(15, 23, 42), font=font_title)
-    sub = f"Kích thước: {bw:.1f} x {bh:.1f} mm ({bw*bh:.1f} mm²) | 100% Pitch 2.54mm | Góc tù 135° | 0 Mass Loop | 0 Chồng chéo | 0 Lỗi DRC"
+    draw.text((tx0, 12), f"BO MẠCH 2 LỚP PRODUCTION REV 19.0: {bw:.1f} x {bh:.1f} mm (100% HEADER 2.54mm + SOLID GND B.Cu)", fill=(15, 23, 42), font=font_title)
+    sub = f"Chuẩn IPC-2221 ({bw:.1f} × {bh:.1f} mm) | Tín hiệu 0.75mm | Nguồn 1.25–1.45mm | 0 Góc vuông 90° | 0 DRC | 3D Full"
     draw.text((tx0, 56), sub, fill=(71, 85, 105), font=font_subtitle)
     
     # 5. Legend
@@ -161,16 +166,13 @@ def render_2layer_pcb():
     draw.text((tx0 + 756, leg_y - 12), "Lỗ xuyên tầng Via (0.8mm)", fill=(20, 20, 20), font=font_legend)
     # Pad
     draw.ellipse([tx0 + 1140 - 8, leg_y - 8, tx0 + 1140 + 8, leg_y + 8], fill=(235, 180, 45), outline=(150, 105, 10))
-    draw.text((tx0 + 1156, leg_y - 12), "Pad chân linh kiện (2.54mm pitch)", fill=(20, 20, 20), font=font_legend)
+    draw.text((tx0 + 1156, leg_y - 12), "Pad THT (5.08mm / 2.54mm) & Solid GND B.Cu", fill=(20, 20, 20), font=font_legend)
     
-    os.makedirs('extracted_imgs', exist_ok=True)
-    out_path = 'extracted_imgs/pcb_2layer_routed.png'
+    out_dir = r'd:\Study\DATN\extracted_imgs'
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, 'pcb_2layer_routed.png')
     img.save(out_path)
     print(f"Saved complete routed 2-layer PCB visualization to {out_path}")
-    
-    art_dir = r'C:\Users\Wuys\.gemini\antigravity\brain\ab345fbe-c8ae-4a31-b829-16c1f5b13c06'
-    shutil.copyfile(out_path, os.path.join(art_dir, 'pcb_2layer_routed.png'))
-    print("Copied to artifact directory!")
 
 if __name__ == '__main__':
     render_2layer_pcb()

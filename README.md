@@ -10,14 +10,15 @@ Hệ thống thiết kế phần cứng điện tử (bo mạch Carrier PCB 2 l�
 
 | Tiêu chuẩn / Thông số | Giá trị thiết kế | Ghi chú kỹ thuật |
 | :--- | :--- | :--- |
-| **Kích thước bo mạch** | **58.5 mm × 36.85 mm** | Thiết kế 2 lớp siêu nhỏ gọn, tối ưu diện tích |
-| **Số lớp mạch (Layers)** | **2 lớp (`F.Cu` & `B.Cu`)** | Đi dây tối ưu 2 mặt, sẵn sàng xuất Gerber gia công |
-| **Kiến trúc Mass (GND)** | **Star-Tree GND** | Phân tách nhánh Mass công suất & tín hiệu, 0 Mass Loop |
-| **Khoảng cách chân (Pitch)** | **2.54 mm (100 mil)** | Đồng bộ 100% cho header, socket, module & IC |
-| **Độ rộng đường mạch** | **0.52 mm – 1.15 mm** | Tối ưu cho đường tín hiệu và đường nguồn công suất |
-| **Khoảng hở cách điện (Clearance)** | **≥ 0.22 mm** | Đạt chuẩn gia công PCB công nghiệp |
-| **Bảo vệ Echo HC-SR04** | **Cầu phân áp 1 kΩ / 2 kΩ** | Hạ áp mức logic Echo 5V xuống 3.33V an toàn cho GPIO Pi 4 |
-| **KiCad DRC Violations** | **0 lỗi (Zero DRC Errors)** | Đã kiểm tra DRC đầy đủ trên KiCad |
+| **Kích thước bo mạch** | **78.5 mm × 50.5 mm** | Thu gọn 16.7% diện tích (3.964 mm²), có 4 lỗ bắt ốc M2.5 |
+| **Số lớp mạch (Layers)** | **2 lớp (`F.Cu` & `B.Cu`)** | Đi dây tối ưu 2 mặt theo chuẩn IPC-2221, sẵn sàng xuất Gerber |
+| **Kiến trúc Mass (GND)** | **Solid GND Plane (`B.Cu`) + Power Trunk 1.5 mm** | Phủ đồng GND toàn mặt dưới + cầu nối GND 1.1 mm (4 via cầu GND, tổng 19 via) |
+| **Chuẩn chân linh kiện (THT)** | **Chuẩn hóa theo datasheet & KiCad** | Domino 5.08 mm: lỗ 1.3 / pad 2.3 mm; Header 2.54 mm: lỗ 1.0 / pad 1.6 mm; `D1`: lỗ 1.4 / pad 2.3 mm; `C1`: lỗ 0.9 / pad 1.7 mm; `C2–C5`: lỗ 0.8 / pad 1.5 mm |
+| **Độ rộng đường mạch** | **0.60 mm – 1.80 mm (0 góc vuông 90°)** | Tín hiệu **0.60 mm**; `/+3V3` **0.75 mm**; động cơ **1.00 mm**; `/+5V` & `/VM` **1.40 mm**; `/BAT+` **1.80 mm** |
+| **Khoảng hở cách điện (Clearance)** | **≥ 0.25 mm (12V–3.3V ≥ 0.65–3.0 mm)** | Tách vùng 12V sang cạnh phải, toàn bộ góc bo tù 135°, đạt chuẩn IPC-2221 / JLCPCB |
+| **Bảo vệ & Lọc nhiễu** | **Diode `D1` (1N5408) + 4× tụ gốm 100 nF (`C2–C5`)** | Chống ngược cực pin (crowbar nổ cầu chì 7.5A) & lọc nhiễu cao tần từng khối nguồn |
+| **Nguồn & Logic HC-SR04P** | **3.3V trực tiếp (`/+3V3_LOGIC`)** | Dùng bản HC-SR04P (3.3V–5V), Echo xuất trực tiếp 3.3V an toàn cho GPIO Pi 4 |
+| **KiCad ERC / DRC** | **0 lỗi (Zero ERC & DRC Errors)** | Đã kiểm tra ERC & DRC đầy đủ trên KiCad 10.0 |
 
 | Mặt trên (3D Top) | Mặt dưới (3D Bottom) |
 | :---: | :---: |
@@ -46,9 +47,9 @@ Toàn bộ kết nối đã được đồng bộ 100% giữa sơ đồ nguyên 
 | Thiết bị | Tín hiệu | Physical Pin | BCM GPIO | Chức năng / Điện áp |
 | :--- | :--- | :---: | :---: | :--- |
 | **Siêu âm Trái (`U_US1`)** | `/TRIG_L` | Pin 11 | **GPIO 17** | Xung kích Trig (3.3V) |
-| | `/ECHO_L` | Pin 13 | **GPIO 27** | Phản hồi Echo qua R1 (1kΩ) / R2 (2kΩ) (3.33V) |
+| | `/ECHO_L` | Pin 13 | **GPIO 27** | Phản hồi Echo trực tiếp 3.3V (VCC = `/+3V3_LOGIC`) |
 | **Siêu âm Phải (`U_US2`)** | `/TRIG_R` | Pin 16 | **GPIO 23** | Xung kích Trig (3.3V) |
-| | `/ECHO_R` | Pin 18 | **GPIO 24** | Phản hồi Echo qua R3 (1kΩ) / R4 (2kΩ) (3.33V) |
+| | `/ECHO_R` | Pin 18 | **GPIO 24** | Phản hồi Echo trực tiếp 3.3V (VCC = `/+3V3_LOGIC`) |
 | **Dò Line 3 Kênh (`U_LINE`)** | `/LINE_L` | Pin 19 | **GPIO 10** | Mắt dò line Trái (3.3V) |
 | | `/LINE_C` | Pin 21 | **GPIO 9** | Mắt dò line Giữa (3.3V) |
 | | `/LINE_R` | Pin 23 | **GPIO 11** | Mắt dò line Phải (3.3V) |
@@ -56,8 +57,8 @@ Toàn bộ kết nối đã được đồng bộ 100% giữa sơ đồ nguyên 
 | | `/I2C_SCL` | Pin 5 | **GPIO 3** | Xung nhịp I2C SCL |
 
 ### C. Khối Nguồn & Mass
-- **Pin 1 (`/+3V3_LOGIC`)**: Cấp nguồn 3.3V cho logic `U_TB1`, `U_TB2` (`VCC`/`STBY`), `U_LINE` và `J_OLED`.
-- **Pin 2, 4 (`/+5V_PWR`)**: Nguồn 5.1V từ mạch Buck **XL4015** cấp cho Raspberry Pi 4 và 2 cảm biến HC-SR04.
+- **Pin 1 (`/+3V3_LOGIC`)**: Cấp nguồn 3.3V cho logic `U_TB1`, `U_TB2` (`VCC`/`STBY`), 2 cảm biến siêu âm `U_US1`, `U_US2`, cảm biến dò line `U_LINE` và `J_OLED`.
+- **Pin 2, 4 (`/+5V_PWR`)**: Nguồn 5.1V từ mạch Buck **XL4015** cấp cho Raspberry Pi 4.
 - **Pin 6, 39 (`GND`)**: Hệ thống Mass Star-Tree (tách nhánh công suất và tín hiệu).
 
 ---

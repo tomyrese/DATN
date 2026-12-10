@@ -61,5 +61,33 @@
     "role": "manager",
     "fullName": "Lê Minh Ngọc (Điều Phối Viên)",
     "token": "3168ac77f43b672950902a586a3dcbac2cfa2396"
+  },
+  "9b9b3235969b309b9d21fdb70ee10c23d390886e": {
+    "id": "usr_admin_01",
+    "username": "admin",
+    "role": "admin",
+    "fullName": "Nguyễn Phú Quý (Admin Hệ Thống)",
+    "token": "9b9b3235969b309b9d21fdb70ee10c23d390886e"
+  },
+  "a75eca109923b5b292b45a4cc91bc1ec9efa3e17": {
+    "id": "usr_mgr_01",
+    "username": "manager",
+    "role": "manager",
+    "fullName": "Lê Minh Ngọc (Điều Phối Viên)",
+    "token": "a75eca109923b5b292b45a4cc91bc1ec9efa3e17"
+  },
+  "09b4aa08ff2ff1a8c8aaf179e1efed7af5514eca": {
+    "id": "usr_admin_01",
+    "username": "admin",
+    "role": "admin",
+    "fullName": "Nguyễn Phú Quý (Admin Hệ Thống)",
+    "token": "09b4aa08ff2ff1a8c8aaf179e1efed7af5514eca"
+  },
+  "f06001d3764392af1b0c3c58483e4b2121666240": {
+    "id": "usr_mgr_01",
+    "username": "manager",
+    "role": "manager",
+    "fullName": "Lê Minh Ngọc (Điều Phối Viên)",
+    "token": "f06001d3764392af1b0c3c58483e4b2121666240"
   }
 }

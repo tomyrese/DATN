@@ -1,21 +1,23 @@
 STT,Ten Linh Kien / Value,Ky Hieu (Reference),So Luong,Footprint,Chuc Nang / Mo Ta
-1,BAT_3S2P_11.1V,BT1,1,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Khối nguồn: Ngõ vào Pin Li-ion 3S2P 11.1V - 12.6V (Pitch 2.54mm)
-2,470uF_25V,C1,1,Capacitor_THT:CP_Radial_D8.0mm_P2.54mm,Khối nguồn: Tụ hóa lọc nguồn động cơ 470uF/25V (Pitch 2.54mm)
-3,7.5A_Fuse,F1,1,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Khối nguồn: Cầu chì bảo vệ quá dòng 7.5A (Pitch 2.54mm)
-4,MOTOR_FL,J_M1,1,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Khối công suất: Ngõ ra động cơ Trước - Trái (Pitch 2.54mm)
-5,MOTOR_RL,J_M2,1,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Khối công suất: Ngõ ra động cơ Sau - Trái (Pitch 2.54mm)
-6,MOTOR_FR,J_M3,1,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Khối công suất: Ngõ ra động cơ Trước - Phải (Pitch 2.54mm)
-7,MOTOR_RR,J_M4,1,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Khối công suất: Ngõ ra động cơ Sau - Phải (Pitch 2.54mm)
-8,OLED_1.3_I2C,J_OLED,1,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,Khối hiển thị: Header 4P cắm màn hình OLED 1.3 inch I2C (3.3V/GND/SCL/SDA)
-9,1k,R1,1,Resistor_THT:R_Axial_DIN0207_P2.54mm_Vertical,Khối cảm biến: Điện trở 1k cầu phân áp Echo siêu âm Trái (Hàn đứng 2.54mm)
-10,2k,R2,1,Resistor_THT:R_Axial_DIN0207_P2.54mm_Vertical,Khối cảm biến: Điện trở 2k cầu phân áp Echo siêu âm Trái xuống 3.33V (Hàn đứng 2.54mm)
-11,1k,R3,1,Resistor_THT:R_Axial_DIN0207_P2.54mm_Vertical,Khối cảm biến: Điện trở 1k cầu phân áp Echo siêu âm Phải (Hàn đứng 2.54mm)
-12,2k,R4,1,Resistor_THT:R_Axial_DIN0207_P2.54mm_Vertical,Khối cảm biến: Điện trở 2k cầu phân áp Echo siêu âm Phải xuống 3.33V (Hàn đứng 2.54mm)
-13,SW_MAIN_10A,SW1,1,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Khối nguồn: Công tắc nguồn tổng 10A (Pitch 2.54mm)
-14,XL4015_Buck_5A,U1,1,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,Khối nguồn: Module hạ áp DC-DC Buck XL4015 5A ra 5.1V (IN+/IN-/OUT+/OUT-)
-15,TCRT5000_3CH,U_LINE,1,Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical,Khối cảm biến: Header 5P cảm biến dò line 3 kênh TCRT5000 (GND/R/C/L/+3V3)
-16,Raspberry_Pi_4_40Pin,U_PI4,1,Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Vertical,Khối điều khiển: Socket 2x20 (40-pin GPIO) kết nối Raspberry Pi 4 Model B
-17,TB6612_Left,U_TB1,1,Module:Module_TB6612FNG_Breakout,Khối công suất: Module Driver cầu H đôi TB6612FNG cụm bánh Trái (M1 & M2)
-18,TB6612_Right,U_TB2,1,Module:Module_TB6612FNG_Breakout,Khối công suất: Module Driver cầu H đôi TB6612FNG cụm bánh Phải (M3 & M4)
-19,HC_SR04_Left,U_US1,1,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,Khối cảm biến: Header 4P cảm biến siêu âm Trái HC-SR04 (+5V/TRIG_L/ECHO/GND)
-20,HC_SR04_Right,U_US2,1,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,Khối cảm biến: Header 4P cảm biến siêu âm Phải HC-SR04 (+5V/TRIG_R/ECHO/GND)
+1,BAT_3S2P_11.1V,BT1,1,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,Khối nguồn: Header XH2.54mm (JST-XH 2P) ngõ vào Pin Li-ion 3S2P 11.1V - 12.6V (lỗ khoan 1.00mm)
+2,470uF_25V,C1,1,Capacitor_THT:CP_Radial_D8.0mm_P3.50mm,Khối nguồn: Tụ hóa lọc nguồn động cơ 470uF/25V (Pitch 3.50mm, lỗ khoan 0.80mm)
+3,100nF,C2,1,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,Khối công suất: Tụ gốm lọc nhiễu cao tần 100nF cho nguồn VM_MOTOR cụm U_TB1 (Pitch 5.00mm)
+4,100nF,C3,1,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,Khối công suất: Tụ gốm lọc nhiễu cao tần 100nF cho nguồn VM_MOTOR cụm U_TB2 (Pitch 5.00mm)
+5,100nF,C4,1,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,Khối cảm biến: Tụ gốm lọc nhiễu 100nF cho nguồn logic +3V3_LOGIC (Pitch 5.00mm)
+6,100nF,C5,1,Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm,Khối nguồn: Tụ gốm lọc nhiễu 100nF cho nguồn +5V_PWR cấp Raspberry Pi 4 (Pitch 5.00mm)
+7,1N5408,D1,1,Diode_THT:D_DO-201AD_P15.24mm_Horizontal,Khối nguồn: Diode chống ngược cực (Crowbar bảo vệ nổ cầu chì F1 khi cắm ngược Pin, Pitch 15.24mm, lỗ khoan 1.60mm)
+8,7.5A_Fuse,F1,1,Fuse:Fuseholder_Blade_Mini_Keystone_3568,Khối nguồn: Đế cầu chì Mini Blade 7.5A Keystone 3568 (4 chân kép 9.92x3.40mm, lỗ khoan 1.78mm)
+9,M2.5_MountingHole,H1-H4,4,MountingHole:MountingHole_2.7mm_M2.5,Cơ khí: 4 lỗ bắt ốc cố định M2.5 tại 4 góc bo mạch 95.0x65.0mm
+10,MOTOR_FL,J_M1,1,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,Khối công suất: Header XH2.54mm (JST-XH 2P) ngõ ra động cơ Trước - Trái
+11,MOTOR_RL,J_M2,1,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,Khối công suất: Header XH2.54mm (JST-XH 2P) ngõ ra động cơ Sau - Trái
+12,MOTOR_FR,J_M3,1,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,Khối công suất: Header XH2.54mm (JST-XH 2P) ngõ ra động cơ Trước - Phải
+13,MOTOR_RR,J_M4,1,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,Khối công suất: Header XH2.54mm (JST-XH 2P) ngõ ra động cơ Sau - Phải
+14,OLED_1.3_I2C,J_OLED,1,Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,Khối hiển thị: Header XH2.54mm (JST-XH 4P) cắm màn hình OLED 1.3 inch I2C (3.3V/GND/SCL/SDA)
+15,SW_MAIN_10A,SW1,1,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,Khối nguồn: Header XH2.54mm (JST-XH 2P) kết nối công tắc nguồn tổng 10A
+16,XL4015_Buck_5A,U1,1,Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,Khối nguồn: Header XH2.54mm (JST-XH 4P) kết nối Module hạ áp Buck XL4015 5A ra 5.1V (IN+/IN-/OUT+/OUT-)
+17,TCRT5000_3CH,U_LINE,1,Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical,Khối cảm biến: Header XH2.54mm (JST-XH 5P) cảm biến dò line 3 kênh TCRT5000 (GND/R/C/L/+3V3)
+18,Raspberry_Pi_4_40Pin,U_PI4,1,Connector_PinSocket_2.54mm:PinSocket_2x20_P2.54mm_Vertical,Khối điều khiển: Socket 2x20 (40-pin GPIO, hàn mặt dưới) kết nối Raspberry Pi 4 Model B
+19,TB6612_Left,U_TB1,1,Module:Module_TB6612FNG_Breakout,Khối công suất: Module Driver cầu H đôi TB6612FNG cụm bánh Trái (M1 & M2, 2x8P, row 15.24mm)
+20,TB6612_Right,U_TB2,1,Module:Module_TB6612FNG_Breakout,Khối công suất: Module Driver cầu H đôi TB6612FNG cụm bánh Phải (M3 & M4, 2x8P, row 15.24mm)
+21,HC_SR04P_Left,U_US1,1,Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,Khối cảm biến: Header XH2.54mm (JST-XH 4P) cảm biến siêu âm Trái HC-SR04P 3.3V (+3V3/TRIG_L/ECHO_L/GND)
+22,HC_SR04P_Right,U_US2,1,Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,Khối cảm biến: Header XH2.54mm (JST-XH 4P) cảm biến siêu âm Phải HC-SR04P 3.3V (+3V3/TRIG_R/ECHO_R/GND)

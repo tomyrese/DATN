@@ -32,68 +32,80 @@ from collections import deque
 # 270° = Hướng Tây (X giảm)
 
 MAP_NODES = {
-    # 4 Ngã tư chính dọc hành lang trung tâm (X = 460)
-    "N_TOP":      {"x": 460.0, "y": 125.0, "label": "Ngã tư Bắc (Bàn A-02)", "is_junction": True},
-    "N_MID":      {"x": 460.0, "y": 270.0, "label": "Ngã tư Trung Tâm (Trạm Sạc / A-11)", "is_junction": True},
-    "N_LOWER":    {"x": 460.0, "y": 315.0, "label": "Ngã tư Nam (Phúc Long - Uniqlo)", "is_junction": True},
-    "N_BOT":      {"x": 460.0, "y": 480.0, "label": "Ngã tư Lễ Tân (Cổng Chính)", "is_junction": True},
+    # Quảng trường Sảnh Trung Tâm (Atrium) & Hành lang vòng quanh TTTM (1200 x 760)
+    "N_ATRIUM":    {"x": 580.0, "y": 380.0, "label": "Sảnh Trung Tâm (Bàn A-11)", "is_junction": True},
+    "N_NORTH":     {"x": 580.0, "y": 215.0, "label": "Hành lang Bắc (Bàn A-02)", "is_junction": True},
+    "N_SOUTH":     {"x": 580.0, "y": 540.0, "label": "Sảnh Lễ Tân (Cổng Chính)", "is_junction": True},
+    "N_WEST":      {"x": 360.0, "y": 380.0, "label": "Hành lang Cánh Tây", "is_junction": True},
+    "N_EAST":      {"x": 810.0, "y": 380.0, "label": "Hành lang Cánh Đông", "is_junction": True},
 
-    # Các điểm bàn ăn nằm trên nhánh ngang
-    "A01":        {"x": 350.0, "y": 125.0, "label": "Bàn A-01", "is_junction": True},
-    "A03":        {"x": 570.0, "y": 125.0, "label": "Bàn A-03", "is_junction": True},
-    "A10":        {"x": 350.0, "y": 270.0, "label": "Bàn A-10", "is_junction": False},
-    "A12":        {"x": 570.0, "y": 270.0, "label": "Bàn A-12", "is_junction": False},
+    # Các nút giao góc hành lang rải rác quanh mặt bằng
+    "N_NW":        {"x": 360.0, "y": 215.0, "label": "Ngã tư Tây Bắc", "is_junction": True},
+    "N_NE":        {"x": 810.0, "y": 215.0, "label": "Ngã tư Đông Bắc", "is_junction": True},
+    "N_SW":        {"x": 360.0, "y": 540.0, "label": "Ngã tư Tây Nam", "is_junction": True},
+    "N_SE":        {"x": 810.0, "y": 540.0, "label": "Ngã tư Đông Nam", "is_junction": True},
 
-    # Các gian hàng & tiện ích đầu cuối
-    "HIGHLANDS":  {"x": 220.0, "y": 125.0, "label": "Highlands Coffee", "is_junction": False},
-    "ZARA":       {"x": 700.0, "y": 125.0, "label": "Zara Quốc Tế", "is_junction": False},
-    "PHUCLONG":   {"x": 220.0, "y": 315.0, "label": "Phúc Long Tea", "is_junction": False},
-    "UNIQLO":     {"x": 700.0, "y": 315.0, "label": "Uniqlo LifeWear", "is_junction": False},
-    "WC":         {"x": 220.0, "y": 480.0, "label": "Nhà Vệ Sinh & Thang Máy", "is_junction": False},
-    "MEGAMARKET": {"x": 700.0, "y": 480.0, "label": "Siêu Thị MegaMarket", "is_junction": False},
+    # 6 Bàn phục vụ tại Sảnh Trung Tâm
+    "A01":         {"x": 470.0, "y": 215.0, "label": "Bàn A-01", "is_junction": True},
+    "A03":         {"x": 695.0, "y": 215.0, "label": "Bàn A-03", "is_junction": True},
+    "A10":         {"x": 470.0, "y": 380.0, "label": "Bàn A-10", "is_junction": False},
+    "A12":         {"x": 695.0, "y": 380.0, "label": "Bàn A-12", "is_junction": False},
+
+    # Các cửa hàng rải rác như TTTM thực tế (căn vuông góc 90° với trục hành lang)
+    "HIGHLANDS":   {"x": 284.0, "y": 215.0, "label": "Highlands Coffee", "is_junction": False},
+    "TOUS":        {"x": 360.0, "y": 170.0, "label": "Tous les Jours", "is_junction": False},
+    "FAHASA":      {"x": 580.0, "y": 170.0, "label": "Nhà sách Fahasa", "is_junction": False},
+    "GONGCHA":     {"x": 810.0, "y": 170.0, "label": "Gong Cha Tea", "is_junction": False},
+    "ZARA":        {"x": 874.0, "y": 215.0, "label": "Zara Quốc Tế", "is_junction": False},
+    "PHUCLONG":    {"x": 284.0, "y": 380.0, "label": "Phúc Long Tea", "is_junction": False},
+    "UNIQLO":      {"x": 890.0, "y": 380.0, "label": "Uniqlo LifeWear", "is_junction": False},
+    "WC":          {"x": 284.0, "y": 540.0, "label": "WC & Thang máy", "is_junction": False},
+    "MEGAMARKET":  {"x": 874.0, "y": 540.0, "label": "Siêu Thị MegaMarket", "is_junction": False},
 }
 
 MAP_EDGES = [
-    # Trục hành lang chính Bắc - Nam (X = 460)
-    ("N_TOP", "N_MID"),
-    ("N_MID", "N_LOWER"),
-    ("N_LOWER", "N_BOT"),
+    # Vòng hành lang chính quanh Sảnh Trung Tâm
+    ("N_NW", "A01"), ("A01", "N_NORTH"), ("N_NORTH", "A03"), ("A03", "N_NE"),
+    ("N_NW", "N_WEST"), ("N_WEST", "N_SW"),
+    ("N_NE", "N_EAST"), ("N_EAST", "N_SE"),
+    ("N_SW", "N_SOUTH"), ("N_SOUTH", "N_SE"),
 
-    # Nhánh ngang Tầng 1 Bắc (Y = 125)
-    ("HIGHLANDS", "A01"),
-    ("A01", "N_TOP"),
-    ("N_TOP", "A03"),
-    ("A03", "ZARA"),
+    # Trục xuyên tâm qua Sảnh Trung Tâm & khu bàn ăn
+    ("N_NORTH", "N_ATRIUM"), ("N_ATRIUM", "N_SOUTH"),
+    ("N_WEST", "A10"), ("A10", "N_ATRIUM"), ("N_ATRIUM", "A12"), ("A12", "N_EAST"),
 
-    # Nhánh ngang Bàn Trung Tâm (Y = 270)
-    ("A10", "N_MID"),
-    ("N_MID", "A12"),
-
-    # Nhánh ngang Phúc Long - Uniqlo (Y = 315)
-    ("PHUCLONG", "N_LOWER"),
-    ("N_LOWER", "UNIQLO"),
-
-    # Nhánh ngang Lễ Tân - WC - Siêu Thị (Y = 480)
-    ("WC", "N_BOT"),
-    ("N_BOT", "MEGAMARKET"),
+    # Nhánh dẫn vào từng cửa hàng rải rác
+    ("HIGHLANDS", "N_NW"),
+    ("TOUS", "N_NW"),
+    ("FAHASA", "N_NORTH"),
+    ("GONGCHA", "N_NE"),
+    ("ZARA", "N_NE"),
+    ("PHUCLONG", "N_WEST"),
+    ("UNIQLO", "N_EAST"),
+    ("WC", "N_SW"),
+    ("MEGAMARKET", "N_SE"),
 ]
 
 # Ánh xạ tên gian hàng/bàn trên UI sang Node ID
 STORE_NAME_TO_NODE = {
     "Highlands Coffee": "HIGHLANDS",
-    "Phúc Long Tea": "PHUCLONG",
+    "Tous les Jours": "TOUS",
+    "Nhà sách Fahasa": "FAHASA",
+    "Gong Cha Tea": "GONGCHA",
     "Zara Quốc Tế": "ZARA",
+    "Phúc Long Tea": "PHUCLONG",
     "Uniqlo LifeWear": "UNIQLO",
     "Siêu Thị MegaMarket": "MEGAMARKET",
-    "Quầy Lễ Tân": "N_BOT",
+    "Quầy Lễ Tân": "N_SOUTH",
+    "WC & Thang máy": "WC",
     "Nhà Vệ Sinh & Thang Máy": "WC",
     "Bàn A-01": "A01",
-    "Bàn A-02": "N_TOP",
+    "Bàn A-02": "N_NORTH",
     "Bàn A-03": "A03",
     "Bàn A-10": "A10",
-    "Bàn A-11": "N_MID",
+    "Bàn A-11": "N_ATRIUM",
     "Bàn A-12": "A12",
-    "Trạm Sạc": "N_MID",
+    "Sảnh Trung Tâm": "N_ATRIUM",
 }
 
 # Danh sách kề đồ thị
@@ -142,7 +154,7 @@ def find_shortest_path(start_node, goal_node):
 
 
 def find_nearest_node(x, y):
-    best_id = "N_MID"
+    best_id = "N_ATRIUM"
     best_d = 1e9
     for nid, n in MAP_NODES.items():
         d = math.hypot(n["x"] - x, n["y"] - y)
@@ -215,7 +227,7 @@ class AutonomousNavigator:
         self.patrol_mode = False
         self.patrol_stops = [
             "Highlands Coffee", "Zara Quốc Tế", "Uniqlo LifeWear",
-            "Siêu Thị MegaMarket", "Phúc Long Tea", "Trạm Sạc"
+            "Siêu Thị MegaMarket", "Phúc Long Tea", "Sảnh Trung Tâm"
         ]
         self.patrol_idx = 0
 
@@ -223,11 +235,11 @@ class AutonomousNavigator:
         self.path_nodes = []
         self.path_idx = 0
         self.target_name = None
-        self.current_node = "N_MID"
+        self.current_node = "N_ATRIUM"
 
         # Tọa độ & hướng thực tế trên map (đồng bộ 2 chiều với robot_state)
-        self.x = float(robot_state.get("map_x", 460.0))
-        self.y = float(robot_state.get("map_y", 270.0))
+        self.x = float(robot_state.get("map_x", 580.0))
+        self.y = float(robot_state.get("map_y", 380.0))
         self.heading = float(robot_state.get("heading", 0.0))
         self.speed = int(robot_state.get("speed", 60))
 
@@ -291,8 +303,8 @@ class AutonomousNavigator:
                         target_name = k
                         break
             if not target_node:
-                target_node = "N_MID"
-                target_name = "Trạm Sạc"
+                target_node = "N_ATRIUM"
+                target_name = "Sảnh Trung Tâm"
 
             start_node, dist_to_node = find_nearest_node(self.x, self.y)
             path = find_shortest_path(start_node, target_node)

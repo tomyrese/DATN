@@ -1,15 +1,15 @@
 # HỆ THỐNG GIAO DIỆN WEB ĐIỀU KHIỂN & GIÁM SÁT ROBOT TỰ HÀNH TTTM
 **Đồ án Tốt nghiệp:** Thiết kế và triển khai Robot tự hành hỗ trợ giao nhận và tương tác khách hàng tại các Trung tâm thương mại  
-**Phần cứng:** Raspberry Pi 4 Model B (8GB) • Bo mạch Carrier Board 1 lớp (KiCad 10) • TB6612FNG • 4 Bánh Mecanum • Camera CSI • Cảm biến siêu âm HC-SR04 • Màn hình OLED
+**Phần cứng:** Raspberry Pi 4 Model B (4GB) • Bo mạch Carrier Board 2 lớp (KiCad 10) • TB6612FNG • 4 Bánh Mecanum • Camera CSI • Cảm biến siêu âm HC-SR04 • Màn hình OLED
 
 ---
 
 ## 1. Giới thiệu tổng quan
 
 Hệ thống Website được xây dựng theo kiến trúc **Single Page Application (SPA)** hiện đại, mượt mà, phân tách **3 giao diện độc lập hoàn toàn cho 3 nhóm vai trò (Roles)**:
-1. **Khách hàng (Guest / Kiosk)**: Không cần đăng nhập. Chào đón khách hàng tại Kiosk Robot, tích hợp Trợ lý Trí tuệ Nhân tạo (AI Concierge) tư vấn gian hàng và ẩm thực TTTM, nhập mã PIN/OTP 6 số để mở khoang chứa đồ nhận hàng, theo dõi biểu cảm OLED ảo của robot.
+1. **Khách hàng (Guest / Kiosk)**: Không cần đăng nhập. Gồm 3 mục tối giản: xác nhận nhận hàng đặt trên khay nóc robot bằng mã 6 số, Bản đồ 2D kiểu Google Maps Indoor và Hỏi đáp cùng Trợ lý AI Bé Robi.
 2. **Nhân viên Điều hành (Manager)**: Tài khoản do Admin cấp. Trung tâm điều phối đơn giao hàng tận bàn, xem luồng Camera CSI với lớp phủ nhận diện thị giác máy tính OpenCV, bàn điều khiển 8 hướng Mecanum và radar siêu âm né vật cản.
-3. **Quản trị viên Hệ thống (Admin)**: Quản lý danh sách tài khoản Quản lý (thêm/khóa), cấu hình API Trí tuệ Nhân tạo (Google Gemini / OpenAI), can thiệp bảng phân bổ 40 chân GPIO của Bo mạch Carrier Board 1 lớp và ngắt khẩn cấp E-Stop.
+3. **Quản trị viên Hệ thống (Admin)**: Quản lý danh sách tài khoản Quản lý (thêm/khóa), cấu hình API Trí tuệ Nhân tạo (Google Gemini / OpenAI), can thiệp bảng phân bổ 40 chân GPIO của Bo mạch Carrier Board 2 lớp và ngắt khẩn cấp E-Stop.
 
 Hệ thống được tối ưu hóa toàn diện:
 - **Desktop**: Hiển thị bảng điều khiển nhiều cột, hỗ trợ đầy đủ phím tắt lái Mecanum (WASD / QEZC / Space).
@@ -47,7 +47,7 @@ Hệ thống được tích hợp sẵn modal **Chuyển đổi vai trò 1-chạ
 
 | Vai trò (Role) | Tên đăng nhập | Mật khẩu | Quyền hạn và Giao diện |
 | :--- | :---: | :---: | :--- |
-| **GUEST (Khách Hàng)** | *(Không cần)* | *(Không cần)* | Giao diện Kiosk chào đón, Nhập OTP mở hộc hàng, Trợ lý AI TTTM, Bản đồ các tầng TTTM |
+| **GUEST (Khách Hàng)** | *(Không cần)* | *(Không cần)* | Nhận hàng trên khay nóc robot, Bản đồ 2D TTTM, Hỏi đáp Trợ lý AI Bé Robi |
 | **MANAGER (Quản Lý)** | `manager` | `manager123` | Bàn điều khiển Mecanum 8 hướng, Live Camera CSI, Tạo đơn giao hàng mới, Hàng đợi đơn hàng |
 | **ADMIN (Quản Trị Viên)**| `admin` | `admin123` | Quản lý tài khoản Manager (Thêm/Khóa), Cấu hình API AI (Gemini/OpenAI), Bảng 40 chân GPIO Carrier Board |
 
@@ -67,12 +67,12 @@ Hệ thống hỗ trợ 2 chế độ AI thông minh:
 
 ---
 
-## 5. Thử nghiệm Mở Khoang Hàng bằng OTP
+## 5. Thử nghiệm Xác nhận Nhận hàng bằng Mã 6 số
 
-Để thử nghiệm tính năng nhận hàng tại Kiosk:
-1. Tại giao diện **Guest**, chọn mục **Nhận Hàng Tại Robot**.
-2. Bấm các số mã OTP mẫu trên bàn phím ảo:
-   - **`829145`**: Đơn hàng Highlands Coffee (Mở hộc số 1)
-   - **`635201`**: Đơn hàng Phúc Long Tea (Mở hộc số 2)
-3. Bấm **MỞ HỘC**: Robot sẽ phát âm thanh chúc mừng, mở khóa hộc chứa đồ và hiển thị biểu cảm vui mừng trên màn hình OLED!
+Để thử nghiệm tính năng nhận hàng đặt trên khay nóc robot:
+1. Tại giao diện **Khách hàng**, chọn mục **Nhận hàng**.
+2. Bấm các số mã mẫu trên bàn phím ảo:
+   - **`829145`**: Đơn hàng Highlands Coffee
+   - **`635201`**: Đơn hàng Phúc Long Tea
+3. Bấm **Xác nhận đã nhận hàng**: Hệ thống xác nhận hoàn tất đơn hàng đặt trên khay nóc robot!
 

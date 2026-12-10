@@ -7,10 +7,10 @@
 	(title_block
 		(title "SO DO NGUYEN LY ROBOT 4WD RASPBERRY PI 4 (CARRIER BOARD 2 LOP)")
 		(date "2026-11-04")
-		(rev "16.0")
+		(rev "19.0")
 		(company "DATN - He Thong Nhung & Dien Tu Cong Suat")
-		(comment 1 "Toi uu hoa toan bo mach: Loai bo dien tro jumper 0R va cac tu loc trung lap")
-		(comment 2 "Cau phan ap 1k/2k bao ve GPIO Pi 4, Star-Tree GND 0 Mass Loop, 100% Pitch 2.54mm, PCB 2 Lop")
+		(comment 1 "Ban Production: Bao ve nguoc cuc D1 (1N5408), 4x tu loc 100nF (C2-C5), 4x lo bat oc M2.5")
+		(comment 2 "HC-SR04P 3.3V, Solid GND Plane B.Cu, Signal 0.65mm, Header XH2.54mm (JST-XH), 95x65mm (Rev 19.0)")
 	)
 	(lib_symbols
 		(symbol "TestPoint"
@@ -142,7 +142,7 @@
 					)
 				)
 			)
-			(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+			(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -410,7 +410,7 @@
 					)
 				)
 			)
-			(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+			(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2340,7 +2340,7 @@
 					)
 				)
 			)
-			(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+			(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2800,7 +2800,7 @@
 					)
 				)
 			)
-			(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-4-5.08"
+			(property "Footprint" "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2922,6 +2922,147 @@
 			)
 			(embedded_fonts no)
 		)
+			(symbol "robot_electronics:D_Protection"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 1.016)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(property "Reference" "D"
+				(at 2.54 1.27 0)
+				(effects (font (size 1.27 1.27)) (justify left))
+			)
+			(property "Value" "1N5408"
+				(at 2.54 -1.27 0)
+				(effects (font (size 1.27 1.27)) (justify left))
+			)
+			(property "Footprint" "Diode_THT:D_DO-201AD_P15.24mm_Horizontal"
+				(at 0 0 0)
+				(effects (font (size 1.27 1.27)) (hide yes))
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(effects (font (size 1.27 1.27)) (hide yes))
+			)
+			(symbol "D_Protection_0_1"
+				(polyline
+					(pts (xy -1.27 1.27) (xy 1.27 1.27))
+					(stroke (width 0.254) (type default))
+					(fill (type none))
+				)
+				(polyline
+					(pts (xy 0 1.27) (xy -1.27 -1.27) (xy 1.27 -1.27) (xy 0 1.27))
+					(stroke (width 0.254) (type default))
+					(fill (type none))
+				)
+			)
+			(symbol "D_Protection_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 2.54)
+					(name "K" (effects (font (size 1.27 1.27))))
+					(number "1" (effects (font (size 1.27 1.27))))
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 2.54)
+					(name "A" (effects (font (size 1.27 1.27))))
+					(number "2" (effects (font (size 1.27 1.27))))
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "robot_electronics:C_Ceramic"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0.254)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(property "Reference" "C"
+				(at 2.032 1.27 0)
+				(effects (font (size 1.27 1.27)) (justify left))
+			)
+			(property "Value" "100nF"
+				(at 2.032 -1.27 0)
+				(effects (font (size 1.27 1.27)) (justify left))
+			)
+			(property "Footprint" "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+				(at 0 0 0)
+				(effects (font (size 1.27 1.27)) (hide yes))
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(effects (font (size 1.27 1.27)) (hide yes))
+			)
+			(symbol "C_Ceramic_0_1"
+				(polyline
+					(pts (xy -1.524 0.508) (xy 1.524 0.508))
+					(stroke (width 0.381) (type default))
+					(fill (type none))
+				)
+				(polyline
+					(pts (xy -1.524 -0.508) (xy 1.524 -0.508))
+					(stroke (width 0.381) (type default))
+					(fill (type none))
+				)
+			)
+			(symbol "C_Ceramic_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 3.302)
+					(name "~" (effects (font (size 1.27 1.27))))
+					(number "1" (effects (font (size 1.27 1.27))))
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 3.302)
+					(name "~" (effects (font (size 1.27 1.27))))
+					(number "2" (effects (font (size 1.27 1.27))))
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "robot_electronics:MountingHole"
+			(exclude_from_sim no)
+			(in_bom no)
+			(on_board yes)
+			(in_pos_files no)
+			(property "Reference" "H"
+				(at 0 2.54 0)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "Value" "M2.5"
+				(at 0 -2.54 0)
+				(effects (font (size 1.27 1.27)))
+			)
+			(property "Footprint" "MountingHole:MountingHole_2.7mm_M2.5"
+				(at 0 0 0)
+				(effects (font (size 1.27 1.27)) (hide yes))
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(effects (font (size 1.27 1.27)) (hide yes))
+			)
+			(symbol "MountingHole_0_1"
+				(circle (center 0 0) (radius 1.27)
+					(stroke (width 0.254) (type default))
+					(fill (type none))
+				)
+			)
+			(embedded_fonts no)
+		)
 	)
 	(rectangle
 		(start 25.4 20.32)
@@ -3023,18 +3164,6 @@
 		)
 		(uuid "e8f2aa3a-888c-4dc4-a7d6-0696fa54d09b")
 	)
-	(junction
-		(at 284.48 53.34)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "e65a14cd-f7fa-46b9-bba4-67a995ea92c0")
-	)
-	(junction
-		(at 284.48 95.25)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "ecb69c17-4697-4c12-9785-f216692db312")
-	)
 	(no_connect
 		(at 48.26 228.6)
 		(uuid "01eeb486-0856-4d77-a973-43631efe3abb")
@@ -3113,16 +3242,6 @@
 	)
 	(wire
 		(pts
-			(xy 279.4 53.34) (xy 284.48 53.34)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1401b359-3c6b-41bc-9322-ecab62585643")
-	)
-	(wire
-		(pts
 			(xy 128.27 238.76) (xy 124.46 238.76)
 		)
 		(stroke
@@ -3130,16 +3249,6 @@
 			(type default)
 		)
 		(uuid "177ae2f1-7ed5-42eb-a529-35f9259dbff3")
-	)
-	(wire
-		(pts
-			(xy 284.48 53.34) (xy 284.48 63.5)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1b40be18-3094-4781-b299-281932d1bb45")
 	)
 	(wire
 		(pts
@@ -3193,16 +3302,6 @@
 	)
 	(wire
 		(pts
-			(xy 279.4 95.25) (xy 284.48 95.25)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "2d70934c-c6dc-485f-8ab9-ce29fc2cace4")
-	)
-	(wire
-		(pts
 			(xy 45.72 177.8) (xy 48.26 177.8)
 		)
 		(stroke
@@ -3243,16 +3342,6 @@
 	)
 	(wire
 		(pts
-			(xy 284.48 118.11) (xy 284.48 115.57)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5977aacf-6e12-4a73-bc35-76569cf11d13")
-	)
-	(wire
-		(pts
 			(xy 45.72 254) (xy 48.26 254)
 		)
 		(stroke
@@ -3283,16 +3372,6 @@
 	)
 	(wire
 		(pts
-			(xy 284.48 95.25) (xy 284.48 105.41)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "792d571a-ae7d-4140-9b3b-c96b8e900333")
-	)
-	(wire
-		(pts
 			(xy 54.61 60.96) (xy 50.8 60.96)
 		)
 		(stroke
@@ -3300,16 +3379,6 @@
 			(type default)
 		)
 		(uuid "79d3d7df-7d44-47c5-b9cd-6a58e1070147")
-	)
-	(wire
-		(pts
-			(xy 284.48 53.34) (xy 294.64 53.34)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "80f947cb-72a9-4e71-9661-2fc676f07a7c")
 	)
 	(wire
 		(pts
@@ -3350,16 +3419,6 @@
 			(type default)
 		)
 		(uuid "a2f25624-202b-4a46-ac94-265f189b5f56")
-	)
-	(wire
-		(pts
-			(xy 284.48 95.25) (xy 294.64 95.25)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a3a715d2-20fb-4b69-8bc1-e92611de1c3a")
 	)
 	(wire
 		(pts
@@ -3420,16 +3479,6 @@
 			(type default)
 		)
 		(uuid "c1b26109-0f73-429f-98a4-746d3a812d51")
-	)
-	(wire
-		(pts
-			(xy 284.48 74.93) (xy 284.48 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c1f02196-39cf-4df5-a2a2-c3cb398496a8")
 	)
 	(wire
 		(pts
@@ -3522,7 +3571,7 @@
 		(uuid "084c7870-e37d-4bbf-9569-afabc3cc8b00")
 	)
 	(label "ECHO_R"
-		(at 294.64 95.25 0)
+		(at 269.24 95.25 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3781,7 +3830,7 @@
 		)
 		(uuid "5e5f7b0d-9542-4510-811d-fa594c54edaa")
 	)
-	(label "+5V_PWR"
+	(label "+3V3_LOGIC"
 		(at 220.98 45.72 180)
 		(effects
 			(font
@@ -3811,7 +3860,7 @@
 		)
 		(uuid "779de1c1-3927-446f-9e68-72a4b0db1f5a")
 	)
-	(label "+5V_PWR"
+	(label "+3V3_LOGIC"
 		(at 220.98 87.63 180)
 		(effects
 			(font
@@ -4042,7 +4091,7 @@
 		(uuid "cff1f30a-00fa-4582-bd4d-ad820745e2a5")
 	)
 	(label "ECHO_L"
-		(at 294.64 53.34 0)
+		(at 269.24 53.34 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -4364,7 +4413,7 @@
 				)
 			)
 		)
-		(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+		(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 			(at 71.12 55.88 0)
 			(hide yes)
 			(show_name no)
@@ -4833,160 +4882,6 @@
 			(project "robot_electronics"
 				(path "/d0a1b2c3-0000-0000-0000-000000000001"
 					(reference "F1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "robot_electronics:R")
-		(at 274.32 95.25 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "4663be43-4c4d-4d0d-852e-b77791d60df8")
-		(property "Reference" "R3"
-			(at 274.32 93.218 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "1k"
-			(at 274.32 97.536 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "robot_electronics:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
-			(at 274.32 95.25 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 274.32 95.25 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 274.32 95.25 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "45d2ca78-eb3d-426d-8653-af3b977aaeb8")
-		)
-		(pin "2"
-			(uuid "510eee5d-3fd9-4923-b1de-e3a0480db828")
-		)
-		(instances
-			(project "robot_electronics"
-				(path "/d0a1b2c3-0000-0000-0000-000000000001"
-					(reference "R3")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "robot_electronics:GND")
-		(at 284.48 74.93 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "51a3da88-bee8-45d7-995e-6aca823f544f")
-		(property "Reference" "#PWR131"
-			(at 284.48 72.39 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 284.48 79.502 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 284.48 74.93 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 284.48 74.93 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 284.48 74.93 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "fde467b6-8991-47e2-961d-809924cc610b")
-		)
-		(instances
-			(project "robot_electronics"
-				(path "/d0a1b2c3-0000-0000-0000-000000000001"
-					(reference "#PWR131")
 					(unit 1)
 				)
 			)
@@ -5577,83 +5472,6 @@
 		)
 	)
 	(symbol
-		(lib_id "robot_electronics:R")
-		(at 284.48 68.58 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "8e9a31e5-aa22-4efd-8013-69ac7feaf477")
-		(property "Reference" "R2"
-			(at 286.766 68.58 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "2k"
-			(at 282.194 68.58 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "robot_electronics:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
-			(at 284.48 68.58 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 284.48 68.58 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 284.48 68.58 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "d96968a8-d849-437c-8b2d-99085c8929cc")
-		)
-		(pin "2"
-			(uuid "2e52da1c-9f11-4147-bd99-784a6cdcbd23")
-		)
-		(instances
-			(project "robot_electronics"
-				(path "/d0a1b2c3-0000-0000-0000-000000000001"
-					(reference "R2")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "robot_electronics:C_Polarized")
 		(at 99.06 101.6 0)
 		(unit 1)
@@ -5761,7 +5579,7 @@
 				)
 			)
 		)
-		(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+		(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 			(at 381 185.42 0)
 			(hide yes)
 			(show_name no)
@@ -5997,7 +5815,7 @@
 				)
 			)
 		)
-		(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+		(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 			(at 292.1 185.42 0)
 			(hide yes)
 			(show_name no)
@@ -6074,7 +5892,7 @@
 				)
 			)
 		)
-		(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+		(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 			(at 292.1 195.58 0)
 			(hide yes)
 			(show_name no)
@@ -6151,7 +5969,7 @@
 				)
 			)
 		)
-		(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+		(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 			(at 45.72 58.42 0)
 			(hide yes)
 			(show_name no)
@@ -6474,83 +6292,6 @@
 		)
 	)
 	(symbol
-		(lib_id "robot_electronics:R")
-		(at 274.32 53.34 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "c9bf653d-0005-4b19-8911-c77120d0d608")
-		(property "Reference" "R1"
-			(at 274.32 51.054 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "1k"
-			(at 274.32 55.88 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "robot_electronics:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
-			(at 274.32 53.34 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 274.32 53.34 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 274.32 53.34 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "8185ec97-1698-4792-ae35-9eddaaf5382f")
-		)
-		(pin "2"
-			(uuid "6b1ef612-8137-4faa-a89d-57a9da5bc4fb")
-		)
-		(instances
-			(project "robot_electronics"
-				(path "/d0a1b2c3-0000-0000-0000-000000000001"
-					(reference "R1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "robot_electronics:GND")
 		(at 358.14 177.8 0)
 		(unit 1)
@@ -6655,7 +6396,7 @@
 				)
 			)
 		)
-		(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-2-5.08"
+		(property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 			(at 381 195.58 0)
 			(hide yes)
 			(show_name no)
@@ -6853,83 +6594,6 @@
 		)
 	)
 	(symbol
-		(lib_id "robot_electronics:GND")
-		(at 284.48 118.11 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "e78a18b3-c15f-4f5d-b484-c72485d04f37")
-		(property "Reference" "#PWR134"
-			(at 284.48 115.57 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 284.48 122.174 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 284.48 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 284.48 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 284.48 118.11 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "e6aacc55-dc31-469f-a3e1-6b061001ed66")
-		)
-		(instances
-			(project "robot_electronics"
-				(path "/d0a1b2c3-0000-0000-0000-000000000001"
-					(reference "#PWR134")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "robot_electronics:XL4015_Buck_Module")
 		(at 152.4 60.96 0)
 		(unit 1)
@@ -6960,7 +6624,7 @@
 				)
 			)
 		)
-		(property "Footprint" "robot_electronics:TerminalBlock_Phoenix_MKDS-1,5-4-5.08"
+		(property "Footprint" "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical"
 			(at 152.4 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -7013,77 +6677,520 @@
 		)
 	)
 	(symbol
-		(lib_id "robot_electronics:R")
-		(at 284.48 110.49 0)
+		(lib_id "robot_electronics:D_Protection")
+		(at 78.74 101.6 0)
 		(unit 1)
-		(body_style 1)
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(uuid "f5ac0811-5e54-46dc-89a2-2345d65e4fda")
-		(property "Reference" "R4"
-			(at 286.766 110.49 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
+		(uuid "8d6b278c-e6fc-48b5-a884-b66c8fbcbf23")
+		(property "Reference" "D1"
+			(at 81.28 100.33 0)
+			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Value" "2k"
-			(at 282.194 110.49 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
+		(property "Value" "1N5408"
+			(at 81.28 102.87 0)
+			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(property "Footprint" "robot_electronics:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
-			(at 284.48 110.49 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
+		(property "Footprint" "Diode_THT:D_DO-201AD_P15.24mm_Horizontal"
+			(at 78.74 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(property "Datasheet" ""
-			(at 284.48 110.49 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
+			(at 78.74 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "d62312d4-dfd4-4c8c-981b-4d625c2dabd4"))
+		(pin "2" (uuid "f357eacf-1663-45b7-875b-58876c66dc89"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "D1")
+					(unit 1)
 				)
 			)
 		)
-		(property "Description" ""
-			(at 284.48 110.49 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
+	)
+	(wire (pts (xy 78.74 97.79) (xy 78.74 95.25)) (stroke (width 0) (type default)) (uuid "c4f3f3d3-4699-4a4b-b025-3dcc69665006"))
+	(label "VM_MOTOR" (at 78.74 95.25 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "bdb1a6f3-f8b7-4051-ae39-9bd539ef9a11"))
+	(wire (pts (xy 78.74 105.41) (xy 78.74 107.95)) (stroke (width 0) (type default)) (uuid "a8ab464b-09c4-4143-8dab-36a2bf7a3194"))
+	(symbol
+		(lib_id "robot_electronics:GND")
+		(at 78.74 107.95 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "a6ba73f3-4efb-47f9-be9d-11fdf6ebbc83")
+		(property "Reference" "#PWR201"
+			(at 78.74 105.41 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Value" "GND"
+			(at 78.74 111.76 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" ""
+			(at 78.74 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 78.74 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "1bfdcbee-d5f0-4d56-8978-1b82b1a13aa6"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "#PWR201")
+					(unit 1)
 				)
 			)
 		)
-		(pin "1"
-			(uuid "d3a82f85-424c-493a-8aa0-008ee9500910")
+	)
+	(symbol
+		(lib_id "robot_electronics:C_Ceramic")
+		(at 119.38 101.6 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "2951b4ed-66a6-4096-a683-a02ee3eb4ec6")
+		(property "Reference" "C2"
+			(at 121.92 100.33 0)
+			(effects (font (size 1.27 1.27)) (justify left))
 		)
-		(pin "2"
-			(uuid "07aa1d96-2dc6-4d5a-a6c5-3056b95da1c4")
+		(property "Value" "100nF"
+			(at 121.92 102.87 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+			(at 119.38 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 119.38 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "a514a3bb-e48f-4d2b-8559-844ace4f7954"))
+		(pin "2" (uuid "03101e8d-bb64-4e14-ac69-a5db8a41f68f"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "C2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire (pts (xy 119.38 97.79) (xy 119.38 95.25)) (stroke (width 0) (type default)) (uuid "c88bdfcf-391f-4beb-b758-dac9e6fb0585"))
+	(label "VM_MOTOR" (at 119.38 95.25 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "65eba6de-ba86-4d61-8018-ec0b1861149d"))
+	(wire (pts (xy 119.38 105.41) (xy 119.38 107.95)) (stroke (width 0) (type default)) (uuid "c7f61a35-d69d-4172-80f4-6c29abe11994"))
+	(symbol
+		(lib_id "robot_electronics:GND")
+		(at 119.38 107.95 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "623163f1-b646-4e4a-bcd4-b3ab6555237b")
+		(property "Reference" "#PWR202"
+			(at 119.38 105.41 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Value" "GND"
+			(at 119.38 111.76 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" ""
+			(at 119.38 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 119.38 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "7fb3dda6-48dc-470a-8cc8-feb10864dae9"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "#PWR202")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "robot_electronics:C_Ceramic")
+		(at 134.62 101.6 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "a48325d0-53df-4ca5-b368-d98c50e0d260")
+		(property "Reference" "C3"
+			(at 137.16 100.33 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100nF"
+			(at 137.16 102.87 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+			(at 134.62 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 134.62 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "7f933185-8e51-45b9-a7f5-6e3383ffcb73"))
+		(pin "2" (uuid "4251f9c0-5a51-4974-a430-5f3e1d64e0a5"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "C3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire (pts (xy 134.62 97.79) (xy 134.62 95.25)) (stroke (width 0) (type default)) (uuid "0153e26e-b208-4af4-9c0d-c6c114683377"))
+	(label "VM_MOTOR" (at 134.62 95.25 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "22e29c91-019b-40c0-bb8a-680e2be87f96"))
+	(wire (pts (xy 134.62 105.41) (xy 134.62 107.95)) (stroke (width 0) (type default)) (uuid "1e9e563c-47a5-44f1-960a-6f14bfa9ae8b"))
+	(symbol
+		(lib_id "robot_electronics:GND")
+		(at 134.62 107.95 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "5bd95127-9f29-47ce-b084-c56e6bcf66bd")
+		(property "Reference" "#PWR203"
+			(at 134.62 105.41 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Value" "GND"
+			(at 134.62 111.76 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" ""
+			(at 134.62 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 134.62 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "0bd92def-8904-4cf5-93c2-dc6577219298"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "#PWR203")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "robot_electronics:C_Ceramic")
+		(at 149.86 101.6 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "b960e0f0-511b-46b6-a416-6cd57241a44f")
+		(property "Reference" "C4"
+			(at 152.4 100.33 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100nF"
+			(at 152.4 102.87 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+			(at 149.86 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 149.86 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "dde16abb-c911-4c72-9b10-31a5cb581c33"))
+		(pin "2" (uuid "6ef2afea-b4dc-457a-a2b9-01a9b353c07b"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "C4")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire (pts (xy 149.86 97.79) (xy 149.86 95.25)) (stroke (width 0) (type default)) (uuid "18e5734f-752c-486f-bb43-af693b40a2c5"))
+	(label "+3V3_LOGIC" (at 149.86 95.25 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "e47748be-700f-417f-b3c6-d3225aed264c"))
+	(wire (pts (xy 149.86 105.41) (xy 149.86 107.95)) (stroke (width 0) (type default)) (uuid "7dcc8025-78dc-48ee-89c8-a57fcb79728b"))
+	(symbol
+		(lib_id "robot_electronics:GND")
+		(at 149.86 107.95 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "33645aab-b92b-4181-8d6b-dbe0dd430579")
+		(property "Reference" "#PWR204"
+			(at 149.86 105.41 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Value" "GND"
+			(at 149.86 111.76 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" ""
+			(at 149.86 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 149.86 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "0cbb3dfe-b79f-4696-9f70-5e4bd17632bf"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "#PWR204")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "robot_electronics:C_Ceramic")
+		(at 165.1 101.6 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "03464fc7-9f9e-404e-8029-1956c18a2457")
+		(property "Reference" "C5"
+			(at 167.64 100.33 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Value" "100nF"
+			(at 167.64 102.87 0)
+			(effects (font (size 1.27 1.27)) (justify left))
+		)
+		(property "Footprint" "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+			(at 165.1 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 165.1 101.6 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "65462b30-9479-4bc0-ae2e-86ac7702a24b"))
+		(pin "2" (uuid "1d377561-873b-4ab2-8100-5a3556e627c2"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "C5")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(wire (pts (xy 165.1 97.79) (xy 165.1 95.25)) (stroke (width 0) (type default)) (uuid "c6e2a84f-973f-4ba9-a0aa-76653df7f98c"))
+	(label "+5V_PWR" (at 165.1 95.25 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8b02cb45-d382-4017-b5ee-9d6b1b603d25"))
+	(wire (pts (xy 165.1 105.41) (xy 165.1 107.95)) (stroke (width 0) (type default)) (uuid "180fb681-0f9f-4a21-956a-979654bcbdd5"))
+	(symbol
+		(lib_id "robot_electronics:GND")
+		(at 165.1 107.95 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "57591f59-912c-4e21-b6d3-481b9d4924e8")
+		(property "Reference" "#PWR205"
+			(at 165.1 105.41 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Value" "GND"
+			(at 165.1 111.76 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" ""
+			(at 165.1 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 165.1 107.95 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(pin "1" (uuid "d4b820f9-5a56-410e-aa22-6d5de9533f53"))
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "#PWR205")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "robot_electronics:MountingHole")
+		(at 43.18 104.14 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files no)
+		(dnp no)
+		(uuid "d4f01623-9e2d-4034-bdfc-46681bc7478f")
+		(property "Reference" "H1"
+			(at 43.18 101.6 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "M2.5"
+			(at 43.18 106.68 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "MountingHole:MountingHole_2.7mm_M2.5"
+			(at 43.18 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 43.18 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
 		)
 		(instances
 			(project "robot_electronics"
 				(path "/d0a1b2c3-0000-0000-0000-000000000001"
-					(reference "R4")
+					(reference "H1")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "robot_electronics:MountingHole")
+		(at 50.8 104.14 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files no)
+		(dnp no)
+		(uuid "b15c411a-01e3-44d2-90a0-fa6b37790387")
+		(property "Reference" "H2"
+			(at 50.8 101.6 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "M2.5"
+			(at 50.8 106.68 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "MountingHole:MountingHole_2.7mm_M2.5"
+			(at 50.8 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 50.8 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "H2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "robot_electronics:MountingHole")
+		(at 58.42 104.14 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files no)
+		(dnp no)
+		(uuid "ae743c82-60d3-47a5-82a5-f5f6945c7913")
+		(property "Reference" "H3"
+			(at 58.42 101.6 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "M2.5"
+			(at 58.42 106.68 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "MountingHole:MountingHole_2.7mm_M2.5"
+			(at 58.42 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 58.42 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "H3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "robot_electronics:MountingHole")
+		(at 66.04 104.14 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files no)
+		(dnp no)
+		(uuid "c6d7dac3-853e-46c9-874d-4a596839d843")
+		(property "Reference" "H4"
+			(at 66.04 101.6 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Value" "M2.5"
+			(at 66.04 106.68 0)
+			(effects (font (size 1.27 1.27)))
+		)
+		(property "Footprint" "MountingHole:MountingHole_2.7mm_M2.5"
+			(at 66.04 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(property "Datasheet" ""
+			(at 66.04 104.14 0)
+			(effects (font (size 1.27 1.27)) (hide yes))
+		)
+		(instances
+			(project "robot_electronics"
+				(path "/d0a1b2c3-0000-0000-0000-000000000001"
+					(reference "H4")
 					(unit 1)
 				)
 			)

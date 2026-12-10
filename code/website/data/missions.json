@@ -2,53 +2,44 @@
   {
     "id": "ĐƠN-004",
     "store": "Highlands Coffee",
-    "destination": "Bàn A-01 (Sảnh Tầng 1)",
-    "customer": "Khách tại bàn",
-    "phone": "0901234567",
-    "item": "1x Trà Sen Vàng (Size L)",
-    "otp": "460056",
-    "compartment": 1,
+    "destination": "Zara Quốc Tế",
+    "customer": "2",
+    "item": "2",
     "status": "COMPLETED",
-    "createdAt": "09:48 - 22/11/2026",
-    "completedAt": "2026-11-22T09:52:15"
+    "createdAt": "14:00 - 07/12/2026",
+    "loadedAt": "14:01:11",
+    "completedAt": "14:02 - 07/12/2026"
   },
   {
-    "id": "MSN-2026-001",
+    "id": "ĐƠN-003",
     "store": "Highlands Coffee",
-    "destination": "Bàn A-12 (Sảnh Trung Tâm)",
-    "customer": "Chị Lan Anh",
-    "phone": "0987654321",
-    "item": "02 Cà phê Phin Sữa Đá + 01 Bánh Mì Que",
-    "otp": "829145",
-    "compartment": 1,
-    "status": "ARRIVED",
-    "createdAt": "10:15 - 22/11/2026",
-    "notes": "Robot đã đến vị trí bàn A-12 và đang chờ khách nhập mã PIN mở hộc 1"
-  },
-  {
-    "id": "MSN-2026-002",
-    "store": "Phúc Long Tea",
-    "destination": "Bàn A-02 (Sảnh Trung Tâm)",
-    "customer": "Anh Tuấn Hùng",
-    "phone": "0908123456",
-    "item": "01 Trà Đào Cam Sả Size L",
-    "otp": "635201",
-    "compartment": 2,
-    "status": "EN_ROUTE",
-    "createdAt": "10:28 - 22/11/2026",
-    "notes": "Robot đang di chuyển từ Phúc Long Tea tới Bàn A-02"
-  },
-  {
-    "id": "MSN-2026-003",
-    "store": "Siêu Thị MegaMarket",
-    "destination": "Quầy Lễ Tân (Sảnh Chính)",
-    "customer": "Bác Hoàng Minh",
-    "phone": "0933998877",
-    "item": "Túi trái cây tươi + Nước suối",
-    "otp": "114920",
-    "compartment": 1,
+    "destination": "Zara Quốc Tế",
+    "customer": "1",
+    "item": "1",
     "status": "COMPLETED",
-    "createdAt": "09:10 - 22/11/2026",
-    "notes": "Đã giao thành công tại Quầy Lễ Tân"
+    "createdAt": "13:59 - 07/12/2026",
+    "loadedAt": "13:59:33",
+    "completedAt": "14:00 - 07/12/2026"
+  },
+  {
+    "id": "ĐƠN-002",
+    "store": "Highlands Coffee",
+    "destination": "Zara Quốc Tế",
+    "customer": "Nhân viên quầy Zara",
+    "item": "02 Cà phê Phin Sữa Đá + 01 Bánh Mì Que",
+    "status": "COMPLETED",
+    "createdAt": "10:15 - 07/12/2026",
+    "loadedAt": "13:55:12",
+    "completedAt": "13:59 - 07/12/2026"
+  },
+  {
+    "id": "ĐƠN-001",
+    "store": "Tous les Jours",
+    "destination": "Nhà sách Fahasa",
+    "customer": "Nhân viên quầy Fahasa",
+    "item": "01 Hộp bánh ngọt nội bộ",
+    "status": "COMPLETED",
+    "createdAt": "09:10 - 07/12/2026",
+    "completedAt": "09:18 - 07/12/2026"
   }
 ]

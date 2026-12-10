@@ -1,5 +1,670 @@
 [
   {
+    "id": "LOG-498877",
+    "time": "14:11:38",
+    "category": "HỆ THỐNG",
+    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-292843",
+    "time": "14:08:12",
+    "category": "HỆ THỐNG",
+    "message": "Nguyễn Phú Quý (Admin Hệ Thống) đăng nhập thành công.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-285255",
+    "time": "14:08:05",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Siêu Thị MegaMarket!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-284296",
+    "time": "14:08:04",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Đông Nam (1-1-1) → Hiệu chỉnh vị trí (±12.5px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-280349",
+    "time": "14:08:00",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Sảnh Lễ Tân (Cổng Chính) (1-1-1) → Hiệu chỉnh vị trí (±11.9px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-275536",
+    "time": "14:07:55",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Tây Nam (1-1-1) → Hiệu chỉnh vị trí (±17.2px) & Rẽ Trái hướng tới Sảnh Lễ Tân (Cổng Chính).",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-271948",
+    "time": "14:07:51",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Cánh Tây (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & Rẽ Phải hướng tới Ngã tư Tây Nam.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-268823",
+    "time": "14:07:48",
+    "category": "DẪN ĐƯỜNG",
+    "message": "Khách hàng nhờ Bé Robi dẫn đường đến Siêu Thị MegaMarket.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-268810",
+    "time": "14:07:48",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Siêu Thị MegaMarket' qua 6 nút: PHUCLONG → N_WEST → N_SW → N_SOUTH → N_SE → MEGAMARKET.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-263545",
+    "time": "14:07:43",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Phúc Long Tea!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-261322",
+    "time": "14:07:41",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Cánh Tây (1-1-1) → Hiệu chỉnh vị trí (±15.7px) & Rẽ Phải hướng tới Phúc Long Tea.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-258632",
+    "time": "14:07:38",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Tây Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.4px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-256088",
+    "time": "14:07:36",
+    "category": "DẪN ĐƯỜNG",
+    "message": "Khách hàng nhờ Bé Robi dẫn đường đến Phúc Long Tea.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-256077",
+    "time": "14:07:36",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Phúc Long Tea' qua 4 nút: TOUS → N_NW → N_WEST → PHUCLONG.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-253362",
+    "time": "14:07:33",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Tous les Jours!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-251663",
+    "time": "14:07:31",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Tây Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.7px) & Rẽ Phải hướng tới Tous les Jours.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-249991",
+    "time": "14:07:29",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-01 (1-1-1) → Hiệu chỉnh vị trí (±10.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-247141",
+    "time": "14:07:27",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Bắc (Bàn A-02) (1-1-1) → Hiệu chỉnh vị trí (±16.1px) & Rẽ Trái hướng tới Bàn A-01.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-244403",
+    "time": "14:07:24",
+    "category": "DẪN ĐƯỜNG",
+    "message": "Khách hàng nhờ Bé Robi dẫn đường đến Tous les Jours.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-244392",
+    "time": "14:07:24",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Tous les Jours' qua 5 nút: N_ATRIUM → N_NORTH → A01 → N_NW → TOUS.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-939754",
+    "time": "14:02:19",
+    "category": "ĐIỀU HƯỚNG",
+    "message": "Đang tiến (60%).",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-932614",
+    "time": "14:02:12",
+    "category": "ĐIỀU HƯỚNG",
+    "message": "Dạt sang trái (60%).",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-929305",
+    "time": "14:02:09",
+    "category": "GIAO HÀNG",
+    "message": "Nhân viên 'Zara Quốc Tế' đã xác nhận nhận đơn #ĐƠN-004 (2). Hoàn tất đơn.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-914461",
+    "time": "14:01:54",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Phúc Long Tea!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-912242",
+    "time": "14:01:52",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Cánh Tây (1-1-1) → Hiệu chỉnh vị trí (±16.5px) & Rẽ Phải hướng tới Phúc Long Tea.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-908511",
+    "time": "14:01:48",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Tây Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.7px) & Rẽ Trái hướng tới Hành lang Cánh Tây.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-906836",
+    "time": "14:01:46",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-01 (1-1-1) → Hiệu chỉnh vị trí (±12.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-905054",
+    "time": "14:01:45",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Bắc (Bàn A-02) (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-903276",
+    "time": "14:01:43",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-03 (1-1-1) → Hiệu chỉnh vị trí (±11.3px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-901401",
+    "time": "14:01:41",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Đông Bắc (1-1-1) → Hiệu chỉnh vị trí (±16.4px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-898458",
+    "time": "14:01:38",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Phúc Long Tea' qua 8 nút: ZARA → N_NE → A03 → N_NORTH → A01 → N_NW → N_WEST → PHUCLONG.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-883327",
+    "time": "14:01:23",
+    "category": "GIAO HÀNG",
+    "message": "Robot đã đến cửa hàng nhận 'Zara Quốc Tế' cho đơn #ĐƠN-004. Chờ nhân viên nhận đồ.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-882793",
+    "time": "14:01:22",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Zara Quốc Tế!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-881822",
+    "time": "14:01:21",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Đông Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-880056",
+    "time": "14:01:20",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-03 (1-1-1) → Hiệu chỉnh vị trí (±11.3px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-878177",
+    "time": "14:01:18",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Bắc (Bàn A-02) (1-1-1) → Hiệu chỉnh vị trí (±17.7px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-876498",
+    "time": "14:01:16",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-01 (1-1-1) → Hiệu chỉnh vị trí (±12.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-874722",
+    "time": "14:01:14",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Tây Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-871588",
+    "time": "14:01:11",
+    "category": "GIAO HÀNG",
+    "message": "Đã đặt hàng đơn #ĐƠN-004 lên nóc robot. Robot đang giao tới 'Zara Quốc Tế'.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-871579",
+    "time": "14:01:11",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Zara Quốc Tế' qua 7 nút: HIGHLANDS → N_NW → A01 → N_NORTH → A03 → N_NE → ZARA.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-868336",
+    "time": "14:01:08",
+    "category": "GIAO HÀNG",
+    "message": "Robot đã đến điểm lấy hàng 'Highlands Coffee' cho đơn #ĐƠN-004. Chờ đặt hàng lên nóc.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-868297",
+    "time": "14:01:08",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Highlands Coffee!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-867080",
+    "time": "14:01:07",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Tây Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.7px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-865395",
+    "time": "14:01:05",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-01 (1-1-1) → Hiệu chỉnh vị trí (±12.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-863628",
+    "time": "14:01:03",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Bắc (Bàn A-02) (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-861862",
+    "time": "14:01:01",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-03 (1-1-1) → Hiệu chỉnh vị trí (±11.3px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-859989",
+    "time": "14:00:59",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Đông Bắc (1-1-1) → Hiệu chỉnh vị trí (±16.4px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-857039",
+    "time": "14:00:57",
+    "category": "GIAO HÀNG",
+    "message": "Tạo đơn nội bộ #ĐƠN-004: Highlands Coffee → Zara Quốc Tế (2). Robot đang tới điểm lấy hàng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-857027",
+    "time": "14:00:57",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Highlands Coffee' qua 7 nút: ZARA → N_NE → A03 → N_NORTH → A01 → N_NW → HIGHLANDS.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-853008",
+    "time": "14:00:53",
+    "category": "GIAO HÀNG",
+    "message": "Nhân viên 'Zara Quốc Tế' đã xác nhận nhận đơn #ĐƠN-003 (1). Hoàn tất đơn.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-785338",
+    "time": "13:59:45",
+    "category": "GIAO HÀNG",
+    "message": "Robot đã đến cửa hàng nhận 'Zara Quốc Tế' cho đơn #ĐƠN-003. Chờ nhân viên nhận đồ.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-785057",
+    "time": "13:59:45",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Zara Quốc Tế!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-784086",
+    "time": "13:59:44",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Đông Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-782319",
+    "time": "13:59:42",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-03 (1-1-1) → Hiệu chỉnh vị trí (±11.3px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-780448",
+    "time": "13:59:40",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Bắc (Bàn A-02) (1-1-1) → Hiệu chỉnh vị trí (±17.7px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-778782",
+    "time": "13:59:38",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-01 (1-1-1) → Hiệu chỉnh vị trí (±12.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-777017",
+    "time": "13:59:37",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Tây Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-773920",
+    "time": "13:59:33",
+    "category": "GIAO HÀNG",
+    "message": "Đã đặt hàng đơn #ĐƠN-003 lên nóc robot. Robot đang giao tới 'Zara Quốc Tế'.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-773909",
+    "time": "13:59:33",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Zara Quốc Tế' qua 7 nút: HIGHLANDS → N_NW → A01 → N_NORTH → A03 → N_NE → ZARA.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-764061",
+    "time": "13:59:24",
+    "category": "GIAO HÀNG",
+    "message": "Robot đã đến điểm lấy hàng 'Highlands Coffee' cho đơn #ĐƠN-003. Chờ đặt hàng lên nóc.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-763645",
+    "time": "13:59:23",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Highlands Coffee!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-762431",
+    "time": "13:59:22",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Tây Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.7px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-760756",
+    "time": "13:59:20",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-01 (1-1-1) → Hiệu chỉnh vị trí (±12.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-758977",
+    "time": "13:59:18",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Bắc (Bàn A-02) (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-757202",
+    "time": "13:59:17",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-03 (1-1-1) → Hiệu chỉnh vị trí (±11.3px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-755331",
+    "time": "13:59:15",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Đông Bắc (1-1-1) → Hiệu chỉnh vị trí (±16.4px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-752407",
+    "time": "13:59:12",
+    "category": "GIAO HÀNG",
+    "message": "Tạo đơn nội bộ #ĐƠN-003: Highlands Coffee → Zara Quốc Tế (1). Robot đang tới điểm lấy hàng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-752396",
+    "time": "13:59:12",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Highlands Coffee' qua 7 nút: ZARA → N_NE → A03 → N_NORTH → A01 → N_NW → HIGHLANDS.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-746912",
+    "time": "13:59:06",
+    "category": "GIAO HÀNG",
+    "message": "Nhân viên 'Zara Quốc Tế' đã xác nhận nhận đơn #ĐƠN-002 (02 Cà phê Phin Sữa Đá + 01 Bánh Mì Que). Hoàn tất đơn.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-699687",
+    "time": "13:58:19",
+    "category": "GIAO HÀNG",
+    "message": "Tạo đơn nội bộ #ĐƠN-003: Highlands Coffee → Zara Quốc Tế (Test step). Robot đang tới điểm lấy hàng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-699681",
+    "time": "13:58:19",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Highlands Coffee' qua 5 nút: N_ATRIUM → N_NORTH → A01 → N_NW → HIGHLANDS.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-699652",
+    "time": "13:58:19",
+    "category": "HỆ THỐNG",
+    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-522553",
+    "time": "13:55:22",
+    "category": "GIAO HÀNG",
+    "message": "Robot đã đến cửa hàng nhận 'Zara Quốc Tế' cho đơn #ĐƠN-002. Chờ nhân viên nhận đồ.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-521331",
+    "time": "13:55:21",
+    "category": "HOÀN THÀNH",
+    "message": "Bé Robi đã bám line an toàn tới đích: Zara Quốc Tế!",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-520364",
+    "time": "13:55:20",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Ngã tư Đông Bắc (1-1-1) → Hiệu chỉnh vị trí (±17.0px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-518599",
+    "time": "13:55:18",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Bàn A-03 (1-1-1) → Hiệu chỉnh vị trí (±9.3px) & tiếp tục đi thẳng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-515654",
+    "time": "13:55:15",
+    "category": "KHỚP NGÃ RẼ",
+    "message": "Nhận diện Hành lang Bắc (Bàn A-02) (1-1-1) → Hiệu chỉnh vị trí (±16.1px) & Rẽ Phải hướng tới Bàn A-03.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-512959",
+    "time": "13:55:12",
+    "category": "GIAO HÀNG",
+    "message": "Đã đặt hàng đơn #ĐƠN-002 lên nóc robot. Robot đang giao tới 'Zara Quốc Tế'.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-512950",
+    "time": "13:55:12",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Zara Quốc Tế' qua 5 nút: N_ATRIUM → N_NORTH → A03 → N_NE → ZARA.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-444495",
+    "time": "13:54:04",
+    "category": "GIAO HÀNG",
+    "message": "Nhân viên 'Zara Quốc Tế' đã xác nhận nhận đơn #ĐƠN-003 (02 Cafe nội bộ). Hoàn tất đơn.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-444470",
+    "time": "13:54:04",
+    "category": "GIAO HÀNG",
+    "message": "Đã đặt hàng đơn #ĐƠN-003 lên nóc robot. Robot đang giao tới 'Zara Quốc Tế'.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-444464",
+    "time": "13:54:04",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Zara Quốc Tế' qua 5 nút: N_ATRIUM → N_NORTH → A03 → N_NE → ZARA.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-444429",
+    "time": "13:54:04",
+    "category": "GIAO HÀNG",
+    "message": "Tạo đơn nội bộ #ĐƠN-003: Highlands Coffee → Zara Quốc Tế (02 Cafe nội bộ). Robot đang tới điểm lấy hàng.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-444422",
+    "time": "13:54:04",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Highlands Coffee' qua 5 nút: N_ATRIUM → N_NORTH → A01 → N_NW → HIGHLANDS.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-444413",
+    "time": "13:54:04",
+    "category": "HỆ THỐNG",
+    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-216382",
+    "time": "13:50:16",
+    "category": "GIAO HÀNG",
+    "message": "Cửa hàng 'Highlands Coffee' tạo đơn #ĐƠN-005: k -> Bàn A-03 (Sảnh Trung Tâm) (Hộc 1, Mã PIN: 630416).",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-947599",
+    "time": "13:45:47",
+    "category": "HỆ THỐNG",
+    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-366070",
+    "time": "13:36:06",
+    "category": "ĐIỀU HƯỚNG",
+    "message": "Đang tiến (60%).",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-361629",
+    "time": "13:36:01",
+    "category": "ĐIỀU HƯỚNG",
+    "message": "Đang tiến (60%).",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-213913",
+    "time": "13:33:33",
+    "category": "HỘC CHỨA",
+    "message": "Nhân viên mở khẩn cấp hộc chứa số 1.",
+    "level": "WARNING"
+  },
+  {
+    "id": "LOG-211823",
+    "time": "13:33:31",
+    "category": "HỘC CHỨA",
+    "message": "Nhân viên mở khẩn cấp hộc chứa số 2.",
+    "level": "WARNING"
+  },
+  {
+    "id": "LOG-967405",
+    "time": "13:29:27",
+    "category": "HỆ THỐNG",
+    "message": "Nguyễn Phú Quý (Admin Hệ Thống) đăng nhập thành công.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-142285",
+    "time": "13:15:42",
+    "category": "TỰ HÀNH",
+    "message": "Bắt đầu bám line tới 'Nhà sách Fahasa' qua 3 nút: N_ATRIUM → N_NORTH → FAHASA.",
+    "level": "INFO"
+  },
+  {
+    "id": "LOG-142254",
+    "time": "13:15:42",
+    "category": "HỆ THỐNG",
+    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
+    "level": "SUCCESS"
+  },
+  {
+    "id": "LOG-462505",
+    "time": "13:04:22",
+    "category": "HỆ THỐNG",
+    "message": "Nguyễn Phú Quý (Admin Hệ Thống) đăng nhập thành công.",
+    "level": "SUCCESS"
+  },
+  {
     "id": "LOG-275382",
     "time": "00:24:35",
     "category": "ĐIỀU HƯỚNG",
@@ -33,145 +698,5 @@
     "category": "ĐIỀU HƯỚNG",
     "message": "Bé Robi hoàn thành lộ trình di chuyển tới: Highlands Coffee.",
     "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-238782",
-    "time": "00:07:18",
-    "category": "HỆ THỐNG",
-    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-487544",
-    "time": "23:54:47",
-    "category": "ĐIỀU HƯỚNG",
-    "message": "Đang tiến (60%).",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-487533",
-    "time": "23:54:47",
-    "category": "HỆ THỐNG",
-    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-139447",
-    "time": "23:48:59",
-    "category": "HỘC CHỨA",
-    "message": "Khách nhập đúng mã PIN 460056, mở hộc 1 (1x Trà Sen Vàng (Size L)).",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-130695",
-    "time": "23:48:50",
-    "category": "GIAO HÀNG",
-    "message": "Cửa hàng 'Highlands Coffee' tạo đơn #ĐƠN-004: 1x Trà Sen Vàng (Size L) -> Bàn A-15 (Tầng 1) (Hộc 1, Mã PIN: 460056).",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-130684",
-    "time": "23:48:50",
-    "category": "ĐIỀU HƯỚNG",
-    "message": "Đang tiến (65%).",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-130676",
-    "time": "23:48:50",
-    "category": "HỆ THỐNG",
-    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-056028",
-    "time": "23:47:36",
-    "category": "ĐIỀU HƯỚNG",
-    "message": "Đang tiến (65%).",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-056018",
-    "time": "23:47:36",
-    "category": "HỆ THỐNG",
-    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-045291",
-    "time": "23:47:25",
-    "category": "HỆ THỐNG",
-    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-034881",
-    "time": "23:47:14",
-    "category": "ĐIỀU HƯỚNG",
-    "message": "Đang rẽ phải (60%).",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-863966",
-    "time": "23:44:23",
-    "category": "HỆ THỐNG",
-    "message": "Nguyễn Phú Quý (Admin Hệ Thống) đăng nhập thành công.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-858396",
-    "time": "23:44:18",
-    "category": "HỆ THỐNG",
-    "message": "Lê Minh Ngọc (Điều Phối Viên) đăng nhập thành công.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-102941",
-    "time": "23:30:15",
-    "category": "GIAO HÀNG",
-    "message": "Đơn #MSN-001 đã tới Bàn A-12, chờ nhập mã PIN.",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-102940",
-    "time": "23:28:40",
-    "category": "ĐIỀU HƯỚNG",
-    "message": "Đang tiến sảnh Tầng 1 (60%).",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-102939",
-    "time": "23:25:12",
-    "category": "CẢM BIẾN",
-    "message": "Phát hiện vật cản an toàn: 42.5 cm.",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-102938",
-    "time": "23:20:00",
-    "category": "HỆ THỐNG",
-    "message": "Điều phối viên Lê Minh Ngọc đã đăng nhập.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-102937",
-    "time": "23:14:22",
-    "category": "HỘC CHỨA",
-    "message": "Khách nhập PIN 829145 thành công, mở Hộc 1.",
-    "level": "SUCCESS"
-  },
-  {
-    "id": "LOG-102936",
-    "time": "23:10:05",
-    "category": "AI TRỢ LÝ",
-    "message": "Tư vấn quán ăn Tầng 4 cho khách hàng.",
-    "level": "INFO"
-  },
-  {
-    "id": "LOG-102935",
-    "time": "23:05:40",
-    "category": "BẢO MẬT",
-    "message": "Ngăn chặn yêu cầu truy xuất dữ liệu trái phép.",
-    "level": "WARNING"
   }
 ]

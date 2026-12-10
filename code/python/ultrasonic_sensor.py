@@ -1,8 +1,8 @@
 """
 Mô-đun điều khiển hệ thống Cảm biến & Hiển thị trên Bo mạch Robot Carrier 2 Lớp:
-  1. 2 Cảm biến Siêu âm HC-SR04 (U_US1 Trái & U_US2 Phải):
-     * Cảm biến Trái (U_US1): TRIG_L = BCM 17 (Pin 11), ECHO_L = BCM 27 (Pin 13, qua R1 1k / R2 2k)
-     * Cảm biến Phải (U_US2): TRIG_R = BCM 23 (Pin 16), ECHO_R = BCM 24 (Pin 18, qua R3 1k / R4 2k)
+  1. 2 Cảm biến Siêu âm HC-SR04 (U_US1 Trái & U_US2 Phải, nguồn VCC = 3.3V):
+     * Cảm biến Trái (U_US1): TRIG_L = BCM 17 (Pin 11), ECHO_L = BCM 27 (Pin 13, trực tiếp 3.3V)
+     * Cảm biến Phải (U_US2): TRIG_R = BCM 23 (Pin 16), ECHO_R = BCM 24 (Pin 18, trực tiếp 3.3V)
   2. Cảm biến Dò line 3 kênh TCRT5000 (U_LINE):
      * LINE_L = BCM 10 (Pin 19), LINE_C = BCM 9 (Pin 21), LINE_R = BCM 11 (Pin 23)
   3. Màn hình OLED 1.3 inch I2C (J_OLED):
