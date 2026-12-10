@@ -18,35 +18,22 @@ SENSOR_SAMPLES = 5          # Đọc 5 lần mỗi chu kỳ, >= 3 lần đen m�
 SENSOR_SAMPLE_DELAY = 0.0002
 
 PWM_FREQ = 1000
-BASE_SPEED = 0.16           # Tốc độ đi thẳng chậm, dễ bám line
-SETTLE_SPEED = 0.14         # Tốc độ chậm ổn định sau khi thoát cua
-SETTLE_TIME = 0.20          # Thời gian ổn định hướng sau cua (giây)
+BASE_SPEED = 0.16           # Tốc độ đi thẳng đúng tâm line
 
-# Lắc trái/phải cực chậm bằng cơ chế nhích từng nhịp siêu ngắn (không giật, không quay vù)
-TURN_SOFT_OUTER = 0.16      # Bánh ngoài khi lệch nhẹ (1,1,0) hoặc (0,1,1)
-TURN_SOFT_INNER = 0.11      # Bánh trong tiến chậm -> chỉnh lái siêu nhẹ
-TURN_SOFT_ON = 0.025        # Chạy 25ms / hãm 35ms khi lệch nhẹ
-TURN_SOFT_OFF = 0.035
+# Di chuyển lệch hướng Trái / Phải mượt (KHÔNG đảo chiều bánh, KHÔNG xoay tại chỗ)
+DRIFT_SOFT_OUTER = 0.17     # Lệch nhẹ (1,1,0) / (0,1,1): bánh ngoài tiến nhỉnh hơn
+DRIFT_SOFT_INNER = 0.10     # Bánh trong vẫn tiến chậm -> xe tịnh tiến lệch sang line
+DRIFT_HARD_OUTER = 0.17     # Lệch nhiều (1,0,0) / (0,0,1): bánh ngoài kéo nhẹ, bánh trong thả trôi
+DRIFT_HARD_INNER = 0.0      # KHÔNG lùi bánh trong để tránh quay tròn tại chỗ
 
-TURN_HARD_FWD = 0.16        # Bánh ngoài khi lệch nhiều (1,0,0) hoặc (0,0,1)
-TURN_HARD_REV = 0.0         # KHÔNG đảo chiều bánh trong để tránh quay gắt
-TURN_HARD_ON = 0.018        # Nhích cực ngắn 18ms / phanh hãm 55ms -> cua rất chậm
-TURN_HARD_OFF = 0.055
-
-# Quét tìm line góc hẹp Trái <-> Phải khi mất line (TUYỆT ĐỐI KHÔNG XOAY 360 ĐỘ)
-SEARCH_SPEED = 0.16         # Tốc độ quét thấp
-SEARCH_PULSE_ON = 0.018     # Nhích 18ms / nghỉ phanh 65ms (quay rất chậm từng chút một)
-SEARCH_PULSE_OFF = 0.065
-SEARCH_SWEEP_HALF = 0.65    # Quét ~45° sang hướng lệch cuối rồi dừng quay tiếp
-SEARCH_SWEEP_BACK = 1.30    # Quét ngược lại qua tâm sang bên kia (~45° mỗi bên)
-SEARCH_SWEEP_CENTER = 0.60  # Trả đầu xe về gần giữa rồi dừng nếu vẫn không thấy line
-LOST_TIMEOUT = SEARCH_SWEEP_HALF + SEARCH_SWEEP_BACK + SEARCH_SWEEP_CENTER
+# Khi mất line (0, 0, 0): KHÔNG xoay tìm line nữa -> chờ 0.15s chống lọt khe rồi DỪNG HẲN
+LOST_GRACE_TIME = 0.15      # Giây giữ quán tính nhẹ tránh dừng nhầm khi vạch lọt khe giữa 2 mắt
 
 # Xử lý gặp cả 3 mắt đen (1, 1, 1)
 STOP_ON_ALL_BLACK = True
-ALL_BLACK_CONFIRM_TIME = 0.30  # Phải thấy (1,1,1) liên tục 0.30s mới dừng (tránh dừng nhầm ở cua)
+ALL_BLACK_CONFIRM_TIME = 0.30  # Phải thấy (1,1,1) liên tục 0.30s mới dừng
 
-LOOP_DELAY = 0.003          # Vòng lặp phản hồi nhanh (~250 Hz), không làm trễ khi vào cua
+LOOP_DELAY = 0.005          # ~200 Hz vòng điều khiển động cơ
 PRINT_INTERVAL = 0.08       # In terminal mỗi 80ms
 OLED_INTERVAL = 0.15        # Cập nhật OLED trên luồng nền mỗi 150ms
 
@@ -121,14 +108,6 @@ def read_line():
 
 def clamp(val, low, high):
     return max(low, min(high, val))
-
-
-def is_pulse_on(now, on_time, off_time):
-    """Tạo nhịp xoay-phanh xen kẽ để xe xoay thật chậm mà không bị chết máy ở PWM thấp."""
-    period = on_time + off_time
-    if period <= 0 or off_time <= 0:
-        return True
-    return (now % period) < on_time
 
 
 def drive_motor(in1, in2, pwm, speed, brake=False):
@@ -214,12 +193,10 @@ def oled_worker():
 oled_thread = threading.Thread(target=oled_worker, daemon=True)
 oled_thread.start()
 
-print("Đang chạy Dò Line 3 mắt (Lọc đa số + Khóa hướng cua + Tìm line 3GĐ)... Nhấn Ctrl+C để dừng.")
+print("Đang chạy Dò Line 3 mắt (Tịnh tiến lệch trái/phải mượt + Mất line tự dừng không xoay)... Nhấn Ctrl+C để dừng.")
 print(f"Cấu hình: BLACK_IS_LOW={BLACK_IS_LOW} | SWAP_LR={SWAP_LR} (1=Vạch đen, 0=Nền trắng)\n")
 
-last_dir = -1               # Hướng lệch cuối (-1: trái, +1: phải) - KHÔNG reset về 0
-sharp_turn_lock = 0         # Khóa hướng cua gắt (-1/0/+1) cho đến khi mắt giữa bắt lại line
-settle_until = 0.0          # Mốc thời gian chạy chậm ổn định hướng sau khi thoát cua gắt
+last_dir = 0                # Hướng lệch gần nhất (-1: trái, +1: phải, 0: thẳng)
 lost_since = None
 all_black_since = None
 last_print_time = 0.0
@@ -232,77 +209,47 @@ try:
         use_brake = False
 
         if state == (0, 1, 0):
-            # Mắt giữa bắt đúng tâm line
+            # Mắt giữa bắt đúng tâm line -> đi thẳng đều
             lost_since = None
             all_black_since = None
-            if sharp_turn_lock != 0:
-                # Vừa thoát cua gắt -> giảm tốc ngắn để ổn định thân xe, chống lắc sang bên kia
-                sharp_turn_lock = 0
-                settle_until = now + SETTLE_TIME
-
-            if now < settle_until:
-                speed_l, speed_r = SETTLE_SPEED, SETTLE_SPEED
-                status_text = "ON DINH TAM"
-            else:
-                speed_l, speed_r = BASE_SPEED, BASE_SPEED
-                status_text = "DI THANG"
+            last_dir = 0
+            speed_l, speed_r = BASE_SPEED, BASE_SPEED
+            status_text = "DI THANG"
 
         elif state == (1, 1, 0):
-            # Line lệch nhẹ sang trái -> nhích chỉnh lái cực êm
+            # Line lệch nhẹ sang trái -> xe tịnh tiến lệch trái êm cho đến khi vào tâm
             lost_since = None
             all_black_since = None
             last_dir = -1
-            if sharp_turn_lock == 1:
-                sharp_turn_lock = 0
-            if is_pulse_on(now, TURN_SOFT_ON, TURN_SOFT_OFF):
-                speed_l, speed_r = TURN_SOFT_INNER, TURN_SOFT_OUTER
-            else:
-                speed_l, speed_r = 0.0, 0.0
-                use_brake = True
-            status_text = "CUA TRAI NHE"
+            speed_l, speed_r = DRIFT_SOFT_INNER, DRIFT_SOFT_OUTER
+            status_text = "LECH TRAI NHE"
 
         elif state == (1, 0, 0):
-            # Line lệch mạnh sang trái -> nhích xoay trái siêu chậm từng nhịp ngắn
+            # Line lệch nhiều sang trái -> kéo tiến lệch trái (không đảo chiều xoay tại chỗ)
             lost_since = None
             all_black_since = None
             last_dir = -1
-            sharp_turn_lock = -1
-            if is_pulse_on(now, TURN_HARD_ON, TURN_HARD_OFF):
-                speed_l, speed_r = -TURN_HARD_REV, TURN_HARD_FWD
-            else:
-                speed_l, speed_r = 0.0, 0.0
-                use_brake = True
-            status_text = "CUA TRAI CHAM"
+            speed_l, speed_r = DRIFT_HARD_INNER, DRIFT_HARD_OUTER
+            status_text = "LECH TRAI -> LINE"
 
         elif state == (0, 1, 1):
-            # Line lệch nhẹ sang phải -> nhích chỉnh lái cực êm
+            # Line lệch nhẹ sang phải -> xe tịnh tiến lệch phải êm cho đến khi vào tâm
             lost_since = None
             all_black_since = None
             last_dir = 1
-            if sharp_turn_lock == -1:
-                sharp_turn_lock = 0
-            if is_pulse_on(now, TURN_SOFT_ON, TURN_SOFT_OFF):
-                speed_l, speed_r = TURN_SOFT_OUTER, TURN_SOFT_INNER
-            else:
-                speed_l, speed_r = 0.0, 0.0
-                use_brake = True
-            status_text = "CUA PHAI NHE"
+            speed_l, speed_r = DRIFT_SOFT_OUTER, DRIFT_SOFT_INNER
+            status_text = "LECH PHAI NHE"
 
         elif state == (0, 0, 1):
-            # Line lệch mạnh sang phải -> nhích xoay phải siêu chậm từng nhịp ngắn
+            # Line lệch nhiều sang phải -> kéo tiến lệch phải (không đảo chiều xoay tại chỗ)
             lost_since = None
             all_black_since = None
             last_dir = 1
-            sharp_turn_lock = 1
-            if is_pulse_on(now, TURN_HARD_ON, TURN_HARD_OFF):
-                speed_l, speed_r = TURN_HARD_FWD, -TURN_HARD_REV
-            else:
-                speed_l, speed_r = 0.0, 0.0
-                use_brake = True
-            status_text = "CUA PHAI CHAM"
+            speed_l, speed_r = DRIFT_HARD_OUTER, DRIFT_HARD_INNER
+            status_text = "LECH PHAI -> LINE"
 
         elif state == (1, 1, 1):
-            # Cả 3 mắt thấy đen: chờ xác nhận liên tục 0.30s để tránh dừng nhầm ở cua gắt
+            # Cả 3 mắt thấy đen: chờ xác nhận liên tục 0.30s rồi dừng
             lost_since = None
             if all_black_since is None:
                 all_black_since = now
@@ -312,72 +259,34 @@ try:
                 use_brake = True
                 status_text = "DUNG (3 MAT DEN)"
             else:
-                # Tiếp tục đi chậm theo hướng đang cua (nếu đang khóa cua) hoặc tiến chậm
-                if sharp_turn_lock < 0:
-                    speed_l, speed_r = -TURN_HARD_REV * 0.7, TURN_HARD_FWD * 0.8
-                elif sharp_turn_lock > 0:
-                    speed_l, speed_r = TURN_HARD_FWD * 0.8, -TURN_HARD_REV * 0.7
-                else:
-                    speed_l, speed_r = SETTLE_SPEED, SETTLE_SPEED
+                speed_l, speed_r = BASE_SPEED * 0.85, BASE_SPEED * 0.85
                 status_text = "3 MAT DEN..."
 
         elif state == (1, 0, 1):
-            # Gặp nhánh chữ Y hoặc nhiễu -> bám nhẹ theo hướng gần nhất để không đâm vào khoảng trắng
+            # Gặp nhánh chữ Y hoặc nhiễu -> đi thẳng chậm
             lost_since = None
             all_black_since = None
-            if last_dir < 0:
-                speed_l, speed_r = 0.10, 0.15
-                status_text = "NHANH Y <- TRAI"
-            else:
-                speed_l, speed_r = 0.15, 0.10
-                status_text = "NHANH Y -> PHAI"
+            speed_l, speed_r = BASE_SPEED * 0.85, BASE_SPEED * 0.85
+            status_text = "NHANH Y -> THANG"
 
         else:
-            # (0, 0, 0) - Mất line: chỉ quét góc hẹp Trái <-> Phải (KHÔNG xoay 360° tránh đi ngược)
+            # (0, 0, 0) - Không thấy line: KHÔNG XOAY 360° -> giữ nhẹ 0.15s chống lọt khe rồi DỪNG HẲN
             all_black_since = None
             if lost_since is None:
                 lost_since = now
 
-            lost_elapsed = now - lost_since
-            search_dir = sharp_turn_lock if sharp_turn_lock != 0 else last_dir
-
-            if lost_elapsed > LOST_TIMEOUT:
+            if (now - lost_since) <= LOST_GRACE_TIME and last_dir != 0:
+                # Giữ tịnh tiến lệch nhẹ trong 0.15s phòng vạch đen vừa đi qua khe giữa 2 mắt
+                if last_dir < 0:
+                    speed_l, speed_r = DRIFT_HARD_INNER, DRIFT_HARD_OUTER
+                    status_text = "CHO BAT <- TRAI"
+                else:
+                    speed_l, speed_r = DRIFT_HARD_OUTER, DRIFT_HARD_INNER
+                    status_text = "CHO BAT -> PHAI"
+            else:
                 speed_l, speed_r = 0.0, 0.0
                 use_brake = True
                 status_text = "MAT LINE -> DUNG"
-            elif lost_elapsed <= SEARCH_SWEEP_HALF:
-                # GĐ1: Quét góc hẹp (~45°) sang hướng lệch cuối
-                if is_pulse_on(now, SEARCH_PULSE_ON, SEARCH_PULSE_OFF):
-                    if search_dir < 0:
-                        speed_l, speed_r = -SEARCH_SPEED, SEARCH_SPEED
-                    else:
-                        speed_l, speed_r = SEARCH_SPEED, -SEARCH_SPEED
-                else:
-                    speed_l, speed_r = 0.0, 0.0
-                    use_brake = True
-                status_text = "QUET <- TRAI" if search_dir < 0 else "QUET -> PHAI"
-            elif lost_elapsed <= (SEARCH_SWEEP_HALF + SEARCH_SWEEP_BACK):
-                # GĐ2: Quét ngược lại qua tâm sang ~45° bên kia (không quay vòng tròn)
-                if is_pulse_on(now, SEARCH_PULSE_ON, SEARCH_PULSE_OFF):
-                    if search_dir < 0:
-                        speed_l, speed_r = SEARCH_SPEED, -SEARCH_SPEED
-                    else:
-                        speed_l, speed_r = -SEARCH_SPEED, SEARCH_SPEED
-                else:
-                    speed_l, speed_r = 0.0, 0.0
-                    use_brake = True
-                status_text = "QUET -> PHAI" if search_dir < 0 else "QUET <- TRAI"
-            else:
-                # GĐ3: Trả đầu xe về gần hướng tiến rồi dừng an toàn
-                if is_pulse_on(now, SEARCH_PULSE_ON, SEARCH_PULSE_OFF):
-                    if search_dir < 0:
-                        speed_l, speed_r = -SEARCH_SPEED, SEARCH_SPEED
-                    else:
-                        speed_l, speed_r = SEARCH_SPEED, -SEARCH_SPEED
-                else:
-                    speed_l, speed_r = 0.0, 0.0
-                    use_brake = True
-                status_text = "TRA TAM -> DUNG"
 
         set_motors(speed_l, speed_r, brake=use_brake)
 
