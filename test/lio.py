@@ -18,12 +18,12 @@ SENSOR_SAMPLES = 5          # Đọc 5 lần mỗi chu kỳ, >= 3 lần đen m�
 SENSOR_SAMPLE_DELAY = 0.0002
 
 PWM_FREQ = 1000
-BASE_SPEED = 0.22           # Tốc độ đi thẳng đúng tâm line (tăng nhẹ cho chạy mượt)
+BASE_SPEED = 0.26           # Tốc độ đi thẳng đúng tâm line
 
 # Di chuyển lệch hướng Trái / Phải mượt về lại đường chính (KHÔNG đảo chiều bánh, KHÔNG xoay 360°)
-DRIFT_SOFT_OUTER = 0.23     # Lệch nhẹ (1,1,0) / (0,1,1): bánh ngoài tiến nhỉnh hơn
-DRIFT_SOFT_INNER = 0.13     # Bánh trong vẫn tiến chậm -> xe tịnh tiến lệch về tâm line
-DRIFT_HARD_OUTER = 0.24     # Mắt giữa mất line, mắt Trái (1,0,0) hoặc Phải (0,0,1) thấy -> kéo về đường chính
+DRIFT_SOFT_OUTER = 0.27     # Lệch nhẹ (1,1,0) / (0,1,1): bánh ngoài tiến nhỉnh hơn
+DRIFT_SOFT_INNER = 0.16     # Bánh trong vẫn tiến chậm -> xe tịnh tiến lệch về tâm line
+DRIFT_HARD_OUTER = 0.28     # Mắt giữa mất line, mắt Trái (1,0,0) hoặc Phải (0,0,1) thấy -> kéo về đường chính
 DRIFT_HARD_INNER = 0.0      # Thả trôi bánh trong (KHÔNG lùi bánh để tránh quay tròn tại chỗ)
 
 # Khi mất line (0, 0, 0): giữ hướng tịnh tiến về tâm tối đa 0.35s để qua khe giữa 2 mắt, sau đó DỪNG HẲN (không xoay 360°)
