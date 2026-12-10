@@ -18,22 +18,26 @@ SENSOR_SAMPLES = 5          # Đọc 5 lần mỗi chu kỳ, >= 3 lần đen m�
 SENSOR_SAMPLE_DELAY = 0.0002
 
 PWM_FREQ = 1000
-BASE_SPEED = 0.24           # Tốc độ đi thẳng đúng tâm line (chậm vừa để dễ kiểm soát)
-SETTLE_SPEED = 0.20         # Tốc độ chậm nhẹ ngay sau khi vừa thoát cua gắt (chống văng lệch)
-SETTLE_TIME = 0.14          # Thời gian ổn định hướng sau cua gắt (giây)
+BASE_SPEED = 0.20           # Tốc độ đi thẳng chậm, ổn định
+SETTLE_SPEED = 0.17         # Tốc độ chậm nhẹ ngay sau khi vừa thoát cua gắt
+SETTLE_TIME = 0.16          # Thời gian ổn định hướng sau cua gắt (giây)
 
-# Tốc độ ôm cua thấp để xe xoay từ từ, không bị văng qua line
-TURN_SOFT_OUTER = 0.26      # Bánh ngoài khi lệch nhẹ (1,1,0) hoặc (0,1,1)
-TURN_SOFT_INNER = 0.0       # Bánh trong thả trôi (coast) để cua êm, không bị khóa giật
-TURN_HARD_FWD = 0.28        # Bánh tiến khi cua gắt (1,0,0) hoặc (0,0,1)
-TURN_HARD_REV = 0.20        # Bánh lùi khi cua gắt (xoay vừa phải, dễ bắt lại mắt giữa)
+# Tốc độ ôm cua chậm + cơ chế nhích nhịp (pulse) giúp xoay cực êm, không bị văng quá đà
+TURN_SOFT_OUTER = 0.20      # Bánh ngoài khi lệch nhẹ (1,1,0) hoặc (0,1,1)
+TURN_SOFT_INNER = 0.0       # Bánh trong thả trôi (coast)
+TURN_HARD_FWD = 0.22        # Bánh tiến khi cua gắt (1,0,0) hoặc (0,0,1)
+TURN_HARD_REV = 0.14        # Bánh lùi nhẹ khi cua gắt
+TURN_PULSE_ON = 0.040       # Nhích xoay 40ms rồi phanh hãm 35ms (giảm tốc xoay nhưng vẫn đủ lực)
+TURN_PULSE_OFF = 0.035
 
-# Tìm lại line 3 giai đoạn khi mất line (0, 0, 0)
-SEARCH_SPEED = 0.24         # Tốc độ xoay tìm line chậm vừa để không quét lố qua vạch đen
-SEARCH_PHASE1_TIME = 1.0    # GĐ1: Xoay theo hướng lệch cuối (last_dir)
-SEARCH_BACKUP_TIME = 0.35   # GĐ2: Lùi nhẹ kéo đầu cảm biến về lại đỉnh cua nếu bị lố
-SEARCH_BACKUP_SPEED = 0.20
-LOST_TIMEOUT = 4.0          # Sau 4.0s tìm không thấy mới dừng an toàn
+# Tìm lại line 3 giai đoạn khi mất line (0, 0, 0) - xoay theo từng nhịp chậm dễ bắt lại vạch
+SEARCH_SPEED = 0.22         # Đủ mô-men xoay 4WD nhưng cắt nhịp nên quay rất chậm
+SEARCH_PULSE_ON = 0.045     # Xoay 45ms / nghỉ phanh 45ms
+SEARCH_PULSE_OFF = 0.045
+SEARCH_PHASE1_TIME = 1.4    # GĐ1: Xoay chậm theo hướng lệch cuối (last_dir)
+SEARCH_BACKUP_TIME = 0.40   # GĐ2: Lùi chậm kéo đầu cảm biến về lại đỉnh cua nếu bị lố
+SEARCH_BACKUP_SPEED = 0.18
+LOST_TIMEOUT = 4.5          # Sau 4.5s tìm không thấy mới dừng an toàn
 
 # Xử lý gặp cả 3 mắt đen (1, 1, 1)
 STOP_ON_ALL_BLACK = True
@@ -114,6 +118,14 @@ def read_line():
 
 def clamp(val, low, high):
     return max(low, min(high, val))
+
+
+def is_pulse_on(now, on_time, off_time):
+    """Tạo nhịp xoay-phanh xen kẽ để xe xoay thật chậm mà không bị chết máy ở PWM thấp."""
+    period = on_time + off_time
+    if period <= 0 or off_time <= 0:
+        return True
+    return (now % period) < on_time
 
 
 def drive_motor(in1, in2, pwm, speed, brake=False):
@@ -243,13 +255,17 @@ try:
             status_text = "CUA TRAI NHE"
 
         elif state == (1, 0, 0):
-            # Line lệch mạnh sang trái -> khóa hướng xoay trái dứt khoát
+            # Line lệch mạnh sang trái -> nhích xoay trái theo nhịp để không văng quá line
             lost_since = None
             all_black_since = None
             last_dir = -1
             sharp_turn_lock = -1
-            speed_l, speed_r = -TURN_HARD_REV, TURN_HARD_FWD
-            status_text = "CUA TRAI GAT"
+            if is_pulse_on(now, TURN_PULSE_ON, TURN_PULSE_OFF):
+                speed_l, speed_r = -TURN_HARD_REV, TURN_HARD_FWD
+            else:
+                speed_l, speed_r = 0.0, 0.0
+                use_brake = True
+            status_text = "CUA TRAI CHAM"
 
         elif state == (0, 1, 1):
             # Line lệch nhẹ sang phải -> bánh trong thả trôi, bánh ngoài kéo êm
@@ -262,13 +278,17 @@ try:
             status_text = "CUA PHAI NHE"
 
         elif state == (0, 0, 1):
-            # Line lệch mạnh sang phải -> khóa hướng xoay phải dứt khoát
+            # Line lệch mạnh sang phải -> nhích xoay phải theo nhịp để không văng quá line
             lost_since = None
             all_black_since = None
             last_dir = 1
             sharp_turn_lock = 1
-            speed_l, speed_r = TURN_HARD_FWD, -TURN_HARD_REV
-            status_text = "CUA PHAI GAT"
+            if is_pulse_on(now, TURN_PULSE_ON, TURN_PULSE_OFF):
+                speed_l, speed_r = TURN_HARD_FWD, -TURN_HARD_REV
+            else:
+                speed_l, speed_r = 0.0, 0.0
+                use_brake = True
+            status_text = "CUA PHAI CHAM"
 
         elif state == (1, 1, 1):
             # Cả 3 mắt thấy đen: chờ xác nhận liên tục 0.30s để tránh dừng nhầm ở cua gắt
@@ -295,14 +315,14 @@ try:
             lost_since = None
             all_black_since = None
             if last_dir < 0:
-                speed_l, speed_r = 0.14, 0.24
+                speed_l, speed_r = 0.12, 0.20
                 status_text = "NHANH Y <- TRAI"
             else:
-                speed_l, speed_r = 0.24, 0.14
+                speed_l, speed_r = 0.20, 0.12
                 status_text = "NHANH Y -> PHAI"
 
         else:
-            # (0, 0, 0) - Mất line: giữ khóa hướng cua + tìm lại 3 giai đoạn
+            # (0, 0, 0) - Mất line: giữ khóa hướng cua + tìm lại 3 giai đoạn theo từng nhịp chậm
             all_black_since = None
             if lost_since is None:
                 lost_since = now
@@ -315,25 +335,31 @@ try:
                 use_brake = True
                 status_text = "MAT LINE -> DUNG"
             elif lost_elapsed <= SEARCH_PHASE1_TIME:
-                # GĐ1: Xoay dứt khoát theo hướng lệch cuối
-                if search_dir < 0:
-                    speed_l, speed_r = -SEARCH_SPEED, SEARCH_SPEED
-                    status_text = "TIM <- TRAI (1)"
+                # GĐ1: Nhích xoay chậm theo hướng lệch cuối
+                if is_pulse_on(now, SEARCH_PULSE_ON, SEARCH_PULSE_OFF):
+                    if search_dir < 0:
+                        speed_l, speed_r = -SEARCH_SPEED, SEARCH_SPEED
+                    else:
+                        speed_l, speed_r = SEARCH_SPEED, -SEARCH_SPEED
                 else:
-                    speed_l, speed_r = SEARCH_SPEED, -SEARCH_SPEED
-                    status_text = "TIM -> PHAI (1)"
+                    speed_l, speed_r = 0.0, 0.0
+                    use_brake = True
+                status_text = "TIM <- TRAI (1)" if search_dir < 0 else "TIM -> PHAI (1)"
             elif lost_elapsed <= (SEARCH_PHASE1_TIME + SEARCH_BACKUP_TIME):
-                # GĐ2: Lùi nhẹ kéo thanh cảm biến về lại đỉnh cua nếu xe lỡ lao qua cua
+                # GĐ2: Lùi chậm kéo thanh cảm biến về lại đỉnh cua nếu xe lỡ lao qua cua
                 speed_l, speed_r = -SEARCH_BACKUP_SPEED, -SEARCH_BACKUP_SPEED
                 status_text = "LUI TIM LINE (2)"
             else:
-                # GĐ3: Đảo chiều quét sang bên ngược lại
-                if search_dir < 0:
-                    speed_l, speed_r = SEARCH_SPEED, -SEARCH_SPEED
-                    status_text = "TIM -> PHAI (3)"
+                # GĐ3: Nhích xoay chậm đảo chiều quét sang bên ngược lại
+                if is_pulse_on(now, SEARCH_PULSE_ON, SEARCH_PULSE_OFF):
+                    if search_dir < 0:
+                        speed_l, speed_r = SEARCH_SPEED, -SEARCH_SPEED
+                    else:
+                        speed_l, speed_r = -SEARCH_SPEED, SEARCH_SPEED
                 else:
-                    speed_l, speed_r = -SEARCH_SPEED, SEARCH_SPEED
-                    status_text = "TIM <- TRAI (3)"
+                    speed_l, speed_r = 0.0, 0.0
+                    use_brake = True
+                status_text = "TIM -> PHAI (3)" if search_dir < 0 else "TIM <- TRAI (3)"
 
         set_motors(speed_l, speed_r, brake=use_brake)
 
