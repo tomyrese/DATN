@@ -18,21 +18,21 @@ SENSOR_SAMPLES = 5          # Đọc 5 lần mỗi chu kỳ, >= 3 lần đen m�
 SENSOR_SAMPLE_DELAY = 0.0002
 
 PWM_FREQ = 1000
-BASE_SPEED = 0.28           # Tốc độ đi thẳng đúng tâm line
-SETTLE_SPEED = 0.22         # Tốc độ chậm nhẹ ngay sau khi vừa thoát cua gắt (chống văng lệch)
+BASE_SPEED = 0.24           # Tốc độ đi thẳng đúng tâm line (chậm vừa để dễ kiểm soát)
+SETTLE_SPEED = 0.20         # Tốc độ chậm nhẹ ngay sau khi vừa thoát cua gắt (chống văng lệch)
 SETTLE_TIME = 0.14          # Thời gian ổn định hướng sau cua gắt (giây)
 
-# Tốc độ ôm cua cho khung xe 4WD (đủ lực thắng ma sát ngang 4 bánh)
-TURN_SOFT_OUTER = 0.38      # Bánh ngoài khi lệch nhẹ (1,1,0) hoặc (0,1,1)
+# Tốc độ ôm cua thấp để xe xoay từ từ, không bị văng qua line
+TURN_SOFT_OUTER = 0.26      # Bánh ngoài khi lệch nhẹ (1,1,0) hoặc (0,1,1)
 TURN_SOFT_INNER = 0.0       # Bánh trong thả trôi (coast) để cua êm, không bị khóa giật
-TURN_HARD_FWD = 0.42        # Bánh tiến khi cua gắt (1,0,0) hoặc (0,0,1)
-TURN_HARD_REV = 0.30        # Bánh lùi khi cua gắt (đủ mô-men xoay xe 4WD ngay lập tức)
+TURN_HARD_FWD = 0.28        # Bánh tiến khi cua gắt (1,0,0) hoặc (0,0,1)
+TURN_HARD_REV = 0.20        # Bánh lùi khi cua gắt (xoay vừa phải, dễ bắt lại mắt giữa)
 
 # Tìm lại line 3 giai đoạn khi mất line (0, 0, 0)
-SEARCH_SPEED = 0.36         # Đủ lực xoay tại chỗ cho xe 4WD (0.26 trước đó dễ bị yếu/đứng bánh)
-SEARCH_PHASE1_TIME = 0.85   # GĐ1: Xoay theo hướng lệch cuối (last_dir)
+SEARCH_SPEED = 0.24         # Tốc độ xoay tìm line chậm vừa để không quét lố qua vạch đen
+SEARCH_PHASE1_TIME = 1.0    # GĐ1: Xoay theo hướng lệch cuối (last_dir)
 SEARCH_BACKUP_TIME = 0.35   # GĐ2: Lùi nhẹ kéo đầu cảm biến về lại đỉnh cua nếu bị lố
-SEARCH_BACKUP_SPEED = 0.26
+SEARCH_BACKUP_SPEED = 0.20
 LOST_TIMEOUT = 4.0          # Sau 4.0s tìm không thấy mới dừng an toàn
 
 # Xử lý gặp cả 3 mắt đen (1, 1, 1)
@@ -295,10 +295,10 @@ try:
             lost_since = None
             all_black_since = None
             if last_dir < 0:
-                speed_l, speed_r = 0.16, 0.30
+                speed_l, speed_r = 0.14, 0.24
                 status_text = "NHANH Y <- TRAI"
             else:
-                speed_l, speed_r = 0.30, 0.16
+                speed_l, speed_r = 0.24, 0.14
                 status_text = "NHANH Y -> PHAI"
 
         else:
