@@ -18,16 +18,16 @@ SENSOR_SAMPLES = 5          # Đọc 5 lần mỗi chu kỳ, >= 3 lần đen m�
 SENSOR_SAMPLE_DELAY = 0.0002
 
 PWM_FREQ = 1000
-BASE_SPEED = 0.16           # Tốc độ đi thẳng đúng tâm line
+BASE_SPEED = 0.22           # Tốc độ đi thẳng đúng tâm line (tăng nhẹ cho chạy mượt)
 
-# Di chuyển lệch hướng Trái / Phải mượt (KHÔNG đảo chiều bánh, KHÔNG xoay tại chỗ)
-DRIFT_SOFT_OUTER = 0.17     # Lệch nhẹ (1,1,0) / (0,1,1): bánh ngoài tiến nhỉnh hơn
-DRIFT_SOFT_INNER = 0.10     # Bánh trong vẫn tiến chậm -> xe tịnh tiến lệch sang line
-DRIFT_HARD_OUTER = 0.17     # Lệch nhiều (1,0,0) / (0,0,1): bánh ngoài kéo nhẹ, bánh trong thả trôi
-DRIFT_HARD_INNER = 0.0      # KHÔNG lùi bánh trong để tránh quay tròn tại chỗ
+# Di chuyển lệch hướng Trái / Phải mượt về lại đường chính (KHÔNG đảo chiều bánh, KHÔNG xoay 360°)
+DRIFT_SOFT_OUTER = 0.23     # Lệch nhẹ (1,1,0) / (0,1,1): bánh ngoài tiến nhỉnh hơn
+DRIFT_SOFT_INNER = 0.13     # Bánh trong vẫn tiến chậm -> xe tịnh tiến lệch về tâm line
+DRIFT_HARD_OUTER = 0.24     # Mắt giữa mất line, mắt Trái (1,0,0) hoặc Phải (0,0,1) thấy -> kéo về đường chính
+DRIFT_HARD_INNER = 0.0      # Thả trôi bánh trong (KHÔNG lùi bánh để tránh quay tròn tại chỗ)
 
-# Khi mất line (0, 0, 0): KHÔNG xoay tìm line nữa -> chờ 0.15s chống lọt khe rồi DỪNG HẲN
-LOST_GRACE_TIME = 0.15      # Giây giữ quán tính nhẹ tránh dừng nhầm khi vạch lọt khe giữa 2 mắt
+# Khi mất line (0, 0, 0): giữ hướng tịnh tiến về tâm tối đa 0.35s để qua khe giữa 2 mắt, sau đó DỪNG HẲN (không xoay 360°)
+LOST_GRACE_TIME = 0.35
 
 # Xử lý gặp cả 3 mắt đen (1, 1, 1)
 STOP_ON_ALL_BLACK = True
@@ -225,12 +225,12 @@ try:
             status_text = "LECH TRAI NHE"
 
         elif state == (1, 0, 0):
-            # Line lệch nhiều sang trái -> kéo tiến lệch trái (không đảo chiều xoay tại chỗ)
+            # Mắt giữa không thấy line, mắt TRÁI xác định được -> kéo xe sang trái về lại đường chính
             lost_since = None
             all_black_since = None
             last_dir = -1
             speed_l, speed_r = DRIFT_HARD_INNER, DRIFT_HARD_OUTER
-            status_text = "LECH TRAI -> LINE"
+            status_text = "VE LINE <- TRAI"
 
         elif state == (0, 1, 1):
             # Line lệch nhẹ sang phải -> xe tịnh tiến lệch phải êm cho đến khi vào tâm
@@ -241,12 +241,12 @@ try:
             status_text = "LECH PHAI NHE"
 
         elif state == (0, 0, 1):
-            # Line lệch nhiều sang phải -> kéo tiến lệch phải (không đảo chiều xoay tại chỗ)
+            # Mắt giữa không thấy line, mắt PHẢI xác định được -> kéo xe sang phải về lại đường chính
             lost_since = None
             all_black_since = None
             last_dir = 1
             speed_l, speed_r = DRIFT_HARD_OUTER, DRIFT_HARD_INNER
-            status_text = "LECH PHAI -> LINE"
+            status_text = "VE LINE -> PHAI"
 
         elif state == (1, 1, 1):
             # Cả 3 mắt thấy đen: chờ xác nhận liên tục 0.30s rồi dừng
