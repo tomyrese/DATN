@@ -130,12 +130,12 @@
       battery_percent: 88,
       battery_voltage: 11.85,
       emotion: "happy",
-      current_location: "Sảnh Trung Tâm (Tầng 1)",
+      current_location: "Điểm chính",
       obstacle_status: "An toàn",
       obstacle_cm: 45,
-      map_x: 460,
-      map_y: 270,
-      heading: 0
+      map_x: 1000,
+      map_y: 220,
+      heading: 270
     },
     activeMissionsCount: 0,
     missions: [],
@@ -148,7 +148,7 @@
     mapCategory: "all",
     mapSearchQuery: "",
     obstaclePlaceMode: false,
-    renderPose: { x: 580, y: 380, heading: 0 },
+    renderPose: { x: 1000, y: 220, heading: 270 },
     mapCam: { scale: 1, tx: 0, ty: 0, targetScale: 1, targetTx: 0, targetTy: 0, initialized: false },
     mapRafId: null,
     camRafId: null,
@@ -190,29 +190,23 @@
 
   const MISSION_STATUS_VI = {
     GOING_TO_PICKUP: { label: "Đang đến điểm lấy", cls: "badge-blue", step: 1 },
-    AT_PICKUP: { label: "Đã đến điểm lấy — Chờ đặt hàng", cls: "badge-amber", step: 2 },
-    GOING_TO_DROPOFF: { label: "Đang giao đến cửa hàng nhận", cls: "badge-blue", step: 3 },
-    AT_DROPOFF: { label: "Đã đến điểm giao — Chờ nhận hàng", cls: "badge-teal", step: 4 },
+    AT_PICKUP: { label: "Đã đến điểm lấy — Chờ để bưu phẩm", cls: "badge-amber", step: 2 },
+    GOING_TO_DROPOFF: { label: "Đang giao đến điểm nhận", cls: "badge-blue", step: 3 },
+    AT_DROPOFF: { label: "Đã đến điểm giao — Chờ nhận bưu phẩm", cls: "badge-teal", step: 4 },
     COMPLETED: { label: "Đã hoàn tất", cls: "badge-teal", step: 5 },
     PENDING: { label: "Đang đến điểm lấy", cls: "badge-blue", step: 1 },
-    EN_ROUTE: { label: "Đang giao hàng", cls: "badge-blue", step: 3 },
+    EN_ROUTE: { label: "Đang giao bưu phẩm", cls: "badge-blue", step: 3 },
     ARRIVED: { label: "Đã đến điểm giao", cls: "badge-teal", step: 4 }
   };
 
   const STORE_OPTIONS = [
-    "Highlands Coffee",
-    "Phúc Long Tea",
-    "Tous les Jours",
-    "Gong Cha Tea",
-    "Nhà sách Fahasa",
-    "Zara Quốc Tế",
-    "Uniqlo LifeWear",
-    "Siêu Thị MegaMarket",
-    "Quầy Lễ Tân"
+    "Điểm chính",
+    "Điểm phụ 1",
+    "Điểm phụ 2"
   ];
 
   const ROUTES = [
-    { path: "/map", label: "Bản đồ", subtitle: "Tìm cửa hàng và xem chỉ đường tại Tầng 1", icon: "map", roles: ["guest", "manager", "admin"], section: "Dịch vụ khách hàng" },
+    { path: "/map", label: "Bản đồ", subtitle: "Sơ đồ tuyến line gồm 1 Điểm chính và 2 Điểm phụ", icon: "map", roles: ["guest", "manager", "admin"], section: "Dịch vụ khách hàng" },
     { path: "/chat", label: "Hỏi đáp", subtitle: "Trò chuyện cùng trợ lý Bé Robi", icon: "chat", roles: ["guest", "manager", "admin"], section: "Dịch vụ khách hàng" },
     { path: "/home", label: "Tổng quan", subtitle: "Theo dõi pin, cảm biến và trạng thái hoạt động của robot", icon: "home", roles: ["manager", "admin"], section: "Vận hành" },
     { path: "/don-hang", label: "Giao hàng", subtitle: "Tạo đơn mới, xác nhận đã giao và theo dõi danh sách đơn hàng", icon: "package", roles: ["manager", "admin"], section: "Vận hành" },
@@ -610,42 +604,42 @@
     root.innerHTML = `
       <div class="stack-lg">
         <div class="grid-2">
-          <!-- TẠO ĐƠN GIAO HÀNG GIỮA CÁC CỬA HÀNG -->
+          <!-- TẠO ĐƠN GIAO BƯU PHẨM -->
           <div class="card">
             <div class="card-header">
-              <h2 class="card-title">${ICONS.plus}<span>Tạo đơn giao giữa các cửa hàng</span></h2>
+              <h2 class="card-title">${ICONS.plus}<span>Tạo đơn giao bưu phẩm</span></h2>
             </div>
             <p class="muted-text" style="margin-bottom:14px">
-              Tạo đơn xong, Bé Robi sẽ tự chạy đến cửa hàng lấy hàng → đặt hàng lên nóc → bấm xác nhận để robot chạy sang cửa hàng nhận.
+              Nhân viên lên đơn → robot tự dò line theo bản đồ đến điểm lấy → nhân viên để bưu phẩm lên robot và bấm xác nhận → robot di chuyển tiếp đến điểm giao.
             </p>
             <div id="mission-form-alert" class="alert-box hidden"></div>
             <form id="create-mission-form" class="form-stack">
               <div class="grid-2" style="gap:12px">
                 <div class="field">
-                  <label for="m-store">Cửa hàng lấy hàng</label>
-                  <select id="m-store">${storeOptionsHtml("Highlands Coffee")}</select>
+                  <label for="m-store">Điểm lấy bưu phẩm</label>
+                  <select id="m-store">${storeOptionsHtml("Điểm chính")}</select>
                 </div>
                 <div class="field">
-                  <label for="m-dest">Cửa hàng nhận hàng</label>
-                  <select id="m-dest">${storeOptionsHtml("Zara Quốc Tế")}</select>
+                  <label for="m-dest">Điểm giao bưu phẩm</label>
+                  <select id="m-dest">${storeOptionsHtml("Điểm phụ 1")}</select>
                 </div>
               </div>
               <div class="field">
-                <label for="m-item">Hàng hóa đặt trên nóc robot</label>
-                <input type="text" id="m-item" placeholder="Ví dụ: 02 Cà phê sữa đá, túi chứng từ nội bộ..." required>
+                <label for="m-item">Nội dung bưu phẩm</label>
+                <input type="text" id="m-item" placeholder="Ví dụ: Hồ sơ chuyển phát, kiện hàng nhỏ..." required>
               </div>
               <div class="field">
                 <label for="m-customer">Nhân viên nhận / Ghi chú</label>
-                <input type="text" id="m-customer" placeholder="Ví dụ: Nhân viên quầy thu ngân">
+                <input type="text" id="m-customer" placeholder="Ví dụ: Nhân viên Điểm phụ 1">
               </div>
-              <button type="submit" class="btn btn-primary btn-full">${ICONS.send}<span>Tạo đơn & cho robot đến điểm lấy</span></button>
+              <button type="submit" class="btn btn-primary btn-full">${ICONS.send}<span>Lên đơn & gọi robot đến điểm lấy</span></button>
             </form>
           </div>
 
           <!-- TIẾN TRÌNH ĐƠN ĐANG XỬ LÝ -->
           <div class="card">
             <div class="card-header">
-              <h2 class="card-title">${ICONS.package}<span>Tiến trình giao hàng hiện tại</span></h2>
+              <h2 class="card-title">${ICONS.package}<span>Tiến trình giao bưu phẩm hiện tại</span></h2>
               <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-delivery">Làm mới</button>
             </div>
             <div id="pickup-feedback" class="alert-box hidden"></div>
@@ -655,19 +649,19 @@
           </div>
         </div>
 
-        <!-- LỊCH SỬ ĐƠN GIAO HÀNG NỘI BỘ -->
+        <!-- LỊCH SỬ ĐƠN GIAO BƯU PHẨM -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">${ICONS.list}<span>Lịch sử giao hàng giữa các cửa hàng</span></h2>
+            <h2 class="card-title">${ICONS.list}<span>Lịch sử giao bưu phẩm</span></h2>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Mã đơn</th>
-                  <th>Cửa hàng lấy</th>
-                  <th>Cửa hàng nhận</th>
-                  <th>Hàng hóa</th>
+                  <th>Điểm lấy</th>
+                  <th>Điểm giao</th>
+                  <th>Bưu phẩm</th>
                   <th>Nhân viên nhận</th>
                   <th>Trạng thái</th>
                 </tr>
@@ -771,7 +765,7 @@
   }
 
   function renderWorkflowStepper(step) {
-    const labels = ["1. Đến điểm lấy", "2. Đặt lên nóc", "3. Đang đi giao", "4. Hoàn tất"];
+    const labels = ["1. Đến điểm lấy", "2. Để bưu phẩm", "3. Đang đi giao", "4. Hoàn tất"];
     return `
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0">
         ${labels.map((lb, idx) => {
@@ -821,13 +815,13 @@
             const st = MISSION_STATUS_VI[m.status] || { label: "Đang xử lý", cls: "badge-blue", step: 1 };
             let actionBtn = "";
             if (m.status === "GOING_TO_PICKUP" || m.status === "PENDING") {
-              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Bé Robi đang di chuyển đến ${escapeHtml(m.store)}...</button>`;
+              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang đi theo line đến ${escapeHtml(m.store)}...</button>`;
             } else if (m.status === "AT_PICKUP") {
-              actionBtn = `<button type="button" class="btn btn-primary btn-sm" style="flex:1" data-loaded-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Đã đặt hàng lên nóc — Bắt đầu giao</span></button>`;
+              actionBtn = `<button type="button" class="btn btn-primary btn-sm" style="flex:1" data-loaded-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Đã để bưu phẩm — Xác nhận đi giao</span></button>`;
             } else if (m.status === "GOING_TO_DROPOFF" || m.status === "EN_ROUTE") {
-              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Bé Robi đang chạy giao tới ${escapeHtml(m.destination)}...</button>`;
+              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang di chuyển đến ${escapeHtml(m.destination)}...</button>`;
             } else {
-              actionBtn = `<button type="button" class="btn btn-primary btn-sm" style="flex:1;background:var(--teal)" data-complete-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Nhân viên đã nhận — Kết thúc đơn</span></button>`;
+              actionBtn = `<button type="button" class="btn btn-primary btn-sm" style="flex:1;background:var(--teal)" data-complete-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Đã nhận bưu phẩm — Hoàn tất đơn</span></button>`;
             }
 
             return `
@@ -884,67 +878,84 @@
     el.classList.remove("hidden");
   }
 
-  // --- VIEW 3: BẢN ĐỒ GOOGLE MAPS INDOOR (TTTM MEGAMALL TẦNG 1) ---
+  // --- VIEW 3: BẢN ĐỒ TUYẾN LINE 1 ĐIỂM CHÍNH + 2 ĐIỂM PHỤ ---
   const WORLD_W = 1200;
   const WORLD_H = 760;
 
-  // Mặt bằng cửa hàng rải rác đa kích thước, liền tường chuẩn Google Maps Indoor
+  // 3 điểm trạm khớp 100% với sơ đồ tuyến line (1 Điểm chính bên phải + 2 Điểm phụ nhánh giữa & nhánh trái)
   const MALL_PLACES = [
-    { id: "HIGHLANDS", nodeId: "HIGHLANDS", name: "Highlands Coffee", sub: "Cà phê & Bánh", category: "food", iconType: "cup", color: "#e8710a", fill: "#fef4e8", x: 60, y: 56, w: 224, h: 156, labelX: 172, labelY: 134 },
-    { id: "TOUS", nodeId: "TOUS", name: "Tous les Jours", sub: "Bánh tươi", category: "food", iconType: "cup", color: "#e8710a", fill: "#fef7e6", x: 294, y: 56, w: 162, h: 112, labelX: 375, labelY: 112 },
-    { id: "FAHASA", nodeId: "FAHASA", name: "Nhà sách Fahasa", sub: "Sách & Quà tặng", category: "shop", iconType: "bag", color: "#1a73e8", fill: "#edf4ff", x: 466, y: 56, w: 226, h: 112, labelX: 579, labelY: 112 },
-    { id: "GONGCHA", nodeId: "GONGCHA", name: "Gong Cha Tea", sub: "Trà sữa", category: "food", iconType: "cup", color: "#e8710a", fill: "#fef4e8", x: 702, y: 56, w: 162, h: 112, labelX: 783, labelY: 112 },
-    { id: "ZARA", nodeId: "ZARA", name: "Zara Quốc Tế", sub: "Thời trang", category: "shop", iconType: "bag", color: "#1a73e8", fill: "#eaf2ff", x: 874, y: 56, w: 266, h: 196, labelX: 1007, labelY: 154 },
-
-    { id: "PHUCLONG", nodeId: "PHUCLONG", name: "Phúc Long Tea", sub: "Trà & Cà phê", category: "food", iconType: "cup", color: "#e8710a", fill: "#eefaf3", x: 60, y: 268, w: 224, h: 186, labelX: 172, labelY: 361 },
-    { id: "UNIQLO", nodeId: "UNIQLO", name: "Uniqlo LifeWear", sub: "Thời trang", category: "shop", iconType: "bag", color: "#1a73e8", fill: "#fef0f2", x: 890, y: 280, w: 250, h: 174, labelX: 1015, labelY: 367 },
-
-    { id: "WC", nodeId: "WC", name: "WC & Thang máy", sub: "Tiện ích", category: "utility", iconType: "util", color: "#5f6368", fill: "#f1f3f5", x: 60, y: 504, w: 224, h: 172, labelX: 172, labelY: 590 },
-    { id: "MEGAMARKET", nodeId: "MEGAMARKET", name: "Siêu Thị MegaMarket", sub: "Siêu thị tổng hợp", category: "shop", iconType: "cart", color: "#0f9d58", fill: "#eaf8f2", x: 874, y: 484, w: 266, h: 192, labelX: 1007, labelY: 580 },
-
-    { id: "RECEPTION", nodeId: "N_SOUTH", name: "Quầy Lễ Tân", sub: "Cổng Vào Chính", category: "utility", iconType: "info", color: "#1a73e8", fill: "#e8f1fc", x: 454, y: 594, w: 252, h: 82, labelX: 580, labelY: 635 }
+    {
+      id: "MAIN",
+      nodeId: "MAIN",
+      name: "Điểm chính",
+      sub: "Trạm gốc • Điểm xuất phát",
+      category: "main",
+      iconType: "info",
+      color: "#1a73e8",
+      fill: "#eaf2ff",
+      x: 920,
+      y: 120,
+      w: 205,
+      h: 196,
+      labelX: 1022,
+      labelY: 220
+    },
+    {
+      id: "SUB_1",
+      nodeId: "SUB_1",
+      name: "Điểm phụ 1",
+      sub: "Nhánh giữa • Rẽ tại Ngã ba giữa",
+      category: "sub",
+      iconType: "bag",
+      color: "#0f9d58",
+      fill: "#eaf8f2",
+      x: 488,
+      y: 510,
+      w: 204,
+      h: 146,
+      labelX: 590,
+      labelY: 584
+    },
+    {
+      id: "SUB_2",
+      nodeId: "SUB_2",
+      name: "Điểm phụ 2",
+      sub: "Nhánh trái • Rẽ tại Góc cua trái",
+      category: "sub",
+      iconType: "bag",
+      color: "#e8710a",
+      fill: "#fef4e8",
+      x: 98,
+      y: 510,
+      w: 204,
+      h: 146,
+      labelX: 200,
+      labelY: 584
+    }
   ];
 
-  // Các đảo/quầy nhỏ rải rác tự nhiên trong hành lang TTTM
-  const MALL_ISLANDS = [
-    { x: 312, y: 452, w: 56, h: 36, label: "Quầy Hoa", fill: "#fdf2f8" },
-    { x: 802, y: 264, w: 54, h: 36, label: "ATM", fill: "#f1f5f9" },
-    { x: 802, y: 452, w: 56, h: 36, label: "Kem", fill: "#fff7ed" }
-  ];
+  const MALL_ISLANDS = [];
+  const DINING_TABLES = [];
 
-  const DINING_TABLES = [
-    { id: "A01", x: 472, y: 254, label: "A-01" },
-    { id: "N_NORTH", x: 580, y: 254, label: "A-02" },
-    { id: "A03", x: 688, y: 254, label: "A-03" },
-    { id: "A10", x: 472, y: 422, label: "A-10" },
-    { id: "N_ATRIUM", x: 580, y: 422, label: "A-11" },
-    { id: "A12", x: 688, y: 422, label: "A-12" }
-  ];
-
-  // Đồ thị hành lang chuẩn dự phòng nếu backend chưa khởi động lại
+  // Đồ thị tuyến line chuẩn (khớp 100% autonomous_navigator.py và sơ đồ ảnh)
   const DEFAULT_MALL_GRAPH = {
     nodes: {
-      N_ATRIUM: { x: 580, y: 380 }, N_NORTH: { x: 580, y: 215 }, N_SOUTH: { x: 580, y: 540 },
-      N_WEST: { x: 360, y: 380 }, N_EAST: { x: 810, y: 380 },
-      N_NW: { x: 360, y: 215 }, N_NE: { x: 810, y: 215 }, N_SW: { x: 360, y: 540 }, N_SE: { x: 810, y: 540 },
-      A01: { x: 470, y: 215 }, A03: { x: 695, y: 215 }, A10: { x: 470, y: 380 }, A12: { x: 695, y: 380 },
-      HIGHLANDS: { x: 284, y: 215 }, TOUS: { x: 360, y: 170 }, FAHASA: { x: 580, y: 170 },
-      GONGCHA: { x: 810, y: 170 }, ZARA: { x: 874, y: 215 }, PHUCLONG: { x: 284, y: 380 },
-      UNIQLO: { x: 890, y: 380 }, WC: { x: 284, y: 540 }, MEGAMARKET: { x: 874, y: 540 }
+      MAIN:   { x: 1000, y: 220, label: "Điểm chính",   is_junction: false },
+      J_MID:  { x: 590,  y: 220, label: "Ngã ba giữa",  is_junction: true },
+      J_LEFT: { x: 200,  y: 220, label: "Góc cua trái", is_junction: true },
+      SUB_1:  { x: 590,  y: 560, label: "Điểm phụ 1",   is_junction: false },
+      SUB_2:  { x: 200,  y: 560, label: "Điểm phụ 2",   is_junction: false }
     },
     edges: [
-      ["N_NW", "A01"], ["A01", "N_NORTH"], ["N_NORTH", "A03"], ["A03", "N_NE"],
-      ["N_NW", "N_WEST"], ["N_WEST", "N_SW"], ["N_NE", "N_EAST"], ["N_EAST", "N_SE"],
-      ["N_SW", "N_SOUTH"], ["N_SOUTH", "N_SE"],
-      ["N_NORTH", "N_ATRIUM"], ["N_ATRIUM", "N_SOUTH"],
-      ["N_WEST", "A10"], ["A10", "N_ATRIUM"], ["N_ATRIUM", "A12"], ["A12", "N_EAST"],
-      ["HIGHLANDS", "N_NW"], ["TOUS", "N_NW"], ["FAHASA", "N_NORTH"], ["GONGCHA", "N_NE"],
-      ["ZARA", "N_NE"], ["PHUCLONG", "N_WEST"], ["UNIQLO", "N_EAST"], ["WC", "N_SW"], ["MEGAMARKET", "N_SE"]
+      ["MAIN", "J_MID"],
+      ["J_MID", "J_LEFT"],
+      ["J_MID", "SUB_1"],
+      ["J_LEFT", "SUB_2"]
     ]
   };
 
   function getActiveGraph() {
-    if (state.mapGraph && state.mapGraph.nodes && state.mapGraph.nodes.N_ATRIUM) {
+    if (state.mapGraph && state.mapGraph.nodes && state.mapGraph.nodes.MAIN) {
       return state.mapGraph;
     }
     return DEFAULT_MALL_GRAPH;
@@ -982,7 +993,7 @@
 
   function findNearestNodeClient(x, y) {
     const nodes = getActiveGraph().nodes || {};
-    let best = "N_ATRIUM";
+    let best = "MAIN";
     let bestD = Infinity;
     Object.entries(nodes).forEach(([id, nd]) => {
       const d = Math.hypot(nd.x - x, nd.y - y);
@@ -1131,16 +1142,15 @@
           <div class="gmap-search-wrap">
             <div class="gmap-search-box">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="gmap-search-input" placeholder="Tìm cửa hàng, quán ăn, tiện ích..." value="${escapeHtml(state.mapSearchQuery)}" autocomplete="off">
+              <input type="text" id="gmap-search-input" placeholder="Tìm Điểm chính, Điểm phụ 1, Điểm phụ 2..." value="${escapeHtml(state.mapSearchQuery)}" autocomplete="off">
             </div>
             <div class="gmap-search-results hidden" id="gmap-search-results"></div>
           </div>
 
           <div class="gmap-chips">
-            <button type="button" class="gmap-chip ${state.mapCategory === "all" ? "active" : ""}" data-cat="all">Tất cả</button>
-            <button type="button" class="gmap-chip ${state.mapCategory === "food" ? "active" : ""}" data-cat="food">Ẩm thực & Cafe</button>
-            <button type="button" class="gmap-chip ${state.mapCategory === "shop" ? "active" : ""}" data-cat="shop">Mua sắm</button>
-            <button type="button" class="gmap-chip ${state.mapCategory === "utility" ? "active" : ""}" data-cat="utility">Tiện ích</button>
+            <button type="button" class="gmap-chip ${state.mapCategory === "all" ? "active" : ""}" data-cat="all">Tất cả (3 điểm)</button>
+            <button type="button" class="gmap-chip ${state.mapCategory === "main" ? "active" : ""}" data-cat="main">Điểm chính</button>
+            <button type="button" class="gmap-chip ${state.mapCategory === "sub" ? "active" : ""}" data-cat="sub">2 Điểm phụ</button>
           </div>
         </div>
 
@@ -1189,9 +1199,9 @@
     } catch (_) {}
 
     const canvas = document.getElementById("mall-map-canvas");
-    state.renderPose.x = Number(state.robot.map_x || 580);
-    state.renderPose.y = Number(state.robot.map_y || 380);
-    state.renderPose.heading = Number(state.robot.heading || 0);
+    state.renderPose.x = Number(state.robot.map_x || 1000);
+    state.renderPose.y = Number(state.robot.map_y || 220);
+    state.renderPose.heading = Number(state.robot.heading ?? 270);
     state.mapCam.initialized = false;
     fitMapCamera(canvas);
     renderPlaceSheet();
@@ -1439,9 +1449,9 @@
         state.mapRafId = null;
         return;
       }
-      const tx = Number(state.robot.map_x || 580);
-      const ty = Number(state.robot.map_y || 380);
-      const th = Number(state.robot.heading || 0);
+      const tx = Number(state.robot.map_x || 1000);
+      const ty = Number(state.robot.map_y || 220);
+      const th = Number(state.robot.heading ?? 270);
 
       state.renderPose.x += (tx - state.renderPose.x) * 0.22;
       state.renderPose.y += (ty - state.renderPose.y) * 0.22;
@@ -1539,18 +1549,61 @@
     ctx.stroke();
     ctx.restore();
 
-    // 2. Quảng trường giếng trời trung tâm (Atrium) tối giản
-    ctx.fillStyle = "#f4f7fb";
-    ctx.beginPath();
-    ctx.arc(580, 338, 86, 0, Math.PI * 2);
-    ctx.fill();
+    // 2. Vẽ tuyến vạch line đen thực tế theo đúng sơ đồ (1 Điểm chính + 2 Điểm phụ)
+    const activeGraph = getActiveGraph();
+    const graphNodes = activeGraph.nodes || {};
+    const graphEdges = activeGraph.edges || [];
 
-    ctx.fillStyle = "#e6f2ff";
-    ctx.beginPath();
-    ctx.arc(580, 338, 28, 0, Math.PI * 2);
-    ctx.fill();
+    // Nền hành lang nhạt dưới đường line
+    ctx.save();
+    ctx.strokeStyle = "#f1f5f9";
+    ctx.lineWidth = 48;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    graphEdges.forEach(([u, v]) => {
+      const pu = graphNodes[u], pv = graphNodes[v];
+      if (!pu || !pv) return;
+      ctx.beginPath();
+      ctx.moveTo(pu.x, pu.y);
+      ctx.lineTo(pv.x, pv.y);
+      ctx.stroke();
+    });
 
-    // 3. Các gian hàng rải rác chuẩn Google Maps Indoor (KHÔNG vẽ đường kẻ mạng thừa)
+    // Vạch line đen chính để robot dò line
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 11;
+    ctx.lineCap = "square";
+    ctx.lineJoin = "miter";
+    graphEdges.forEach(([u, v]) => {
+      const pu = graphNodes[u], pv = graphNodes[v];
+      if (!pu || !pv) return;
+      ctx.beginPath();
+      ctx.moveTo(pu.x, pu.y);
+      ctx.lineTo(pv.x, pv.y);
+      ctx.stroke();
+    });
+    ctx.restore();
+
+    // Đánh dấu 2 nút cua / ngã ba (Ngã ba giữa & Góc cua trái)
+    ["J_MID", "J_LEFT"].forEach(jid => {
+      const jn = graphNodes[jid];
+      if (!jn) return;
+      ctx.save();
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(jn.x, jn.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = "700 12px Inter, sans-serif";
+      ctx.fillStyle = "#475569";
+      ctx.fillText(jn.label || jid, jn.x, jn.y - 26);
+      ctx.restore();
+    });
+
+    // 3. 3 Trạm điểm (1 Điểm chính + 2 Điểm phụ)
     MALL_PLACES.forEach(p => {
       const catMatch = state.mapCategory === "all" || p.category === state.mapCategory;
       const isSelected = state.selectedPlaceId === p.id;

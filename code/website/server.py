@@ -77,12 +77,12 @@ robot_state = {
     "battery_percent": 88,
     "battery_voltage": 11.85,
     "emotion": "happy",          # happy, laughing, waving, thinking, talking, love
-    "current_location": "Sảnh Trung Tâm (Bàn A-11) — Tầng 1",
+    "current_location": "Điểm chính",
     "obstacle_status": "An toàn",
     "obstacle_cm": 45.0,
-    "map_x": 580.0,
-    "map_y": 380.0,
-    "heading": 0.0,
+    "map_x": 1000.0,
+    "map_y": 220.0,
+    "heading": 270.0,
     "target_store": None,
     "last_command_time": time.time()
 }
@@ -123,11 +123,11 @@ def sync_mission_workflow_with_navigator():
         if st == "GOING_TO_PICKUP" and nav_state == "ARRIVED" and nav_target.lower() == str(m.get("store", "")).lower():
             m["status"] = "AT_PICKUP"
             changed = True
-            add_system_log("GIAO HÀNG", f"Robot đã đến điểm lấy hàng '{m.get('store')}' cho đơn #{m.get('id')}. Chờ đặt hàng lên nóc.", "INFO")
+            add_system_log("GIAO HÀNG", f"Robot đã đến điểm lấy '{m.get('store')}' cho đơn #{m.get('id')}. Chờ nhân viên để bưu phẩm và bấm xác nhận.", "INFO")
         elif st == "GOING_TO_DROPOFF" and nav_state == "ARRIVED" and nav_target.lower() == str(m.get("destination", "")).lower():
             m["status"] = "AT_DROPOFF"
             changed = True
-            add_system_log("GIAO HÀNG", f"Robot đã đến cửa hàng nhận '{m.get('destination')}' cho đơn #{m.get('id')}. Chờ nhân viên nhận đồ.", "SUCCESS")
+            add_system_log("GIAO HÀNG", f"Robot đã đến điểm giao '{m.get('destination')}' cho đơn #{m.get('id')}. Chờ nhân viên nhận bưu phẩm.", "SUCCESS")
 
     if changed:
         save_json(MISSIONS_FILE, missions)
@@ -156,10 +156,10 @@ def build_scoped_ai_context(role, query):
     """Xây dựng phạm vi dữ liệu được phép nhìn thấy cho AI tùy theo vai trò (Bản đồ 1 tầng - Tầng 1)"""
     # 1. Dữ liệu công cộng (Public Knowledge) - Chỉ tập trung vào mặt bằng Tầng 1 thực tế của Robot
     public_mall_info = (
-        "- Bản đồ hoạt động: Tầng 1 - Sảnh Chính & Khu Ẩm Thực/Mua Sắm MegaMall.\n"
-        "- Cánh Tây (Bên Trái): Highlands Coffee (Tây Bắc), Phúc Long Tea (Tây Nam), Nhà vệ sinh (WC) & Thang máy (Góc Tây Nam).\n"
-        "- Khu Trung Tâm: Sảnh chính, 6 bàn ăn phục vụ tại chỗ (Bàn A-01, A-02, A-03, A-10, A-11, A-12), Quầy Lễ Tân & Cổng Vào Chính.\n"
-        "- Cánh Đông (Bên Phải): Thời trang Zara Quốc Tế (Đông Bắc), Uniqlo LifeWear (Đông Trung Tâm), Siêu Thị MegaMarket (Đông Nam)."
+        "- Bản đồ hoạt động: Tuyến hành lang dò line gồm 1 Điểm chính và 2 Điểm phụ.\n"
+        "- Điểm chính (Bên phải tuyến chính): Trạm xuất phát & tập kết trung tâm.\n"
+        "- Điểm phụ 1 (Nhánh rẽ từ Ngã ba giữa đi xuống): Trạm giao nhận số 1.\n"
+        "- Điểm phụ 2 (Nhánh rẽ từ Góc cua trái đi xuống): Trạm giao nhận số 2."
     )
 
     # 2. Xử lý theo từng vai trò
@@ -590,7 +590,7 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             matched["loadedAt"] = datetime.datetime.now().strftime("%H:%M:%S")
             save_json(MISSIONS_FILE, missions)
 
-            dest_store = matched.get("destination", "Zara Quốc Tế")
+            dest_store = matched.get("destination", "Điểm phụ 1")
             robot_state["nav_state"] = "FOLLOW_LINE"
             robot_state["target_store"] = dest_store
             nav_path = []
@@ -599,11 +599,11 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                 nav_path = nav_res.get("path", [])
 
             robot_state["emotion"] = "happy"
-            add_system_log("GIAO HÀNG", f"Đã đặt hàng đơn #{matched['id']} lên nóc robot. Robot bắt đầu chạy tới '{dest_store}'.", "INFO")
+            add_system_log("GIAO HÀNG", f"Nhân viên đã để bưu phẩm đơn #{matched['id']} và xác nhận. Robot bắt đầu chạy tới '{dest_store}'.", "INFO")
             self._send_json({
                 "status": "success",
                 "success": True,
-                "message": f"Đã xác nhận đặt hàng! Bé Robi đang di chuyển đến {dest_store}.",
+                "message": f"Đã xác nhận để bưu phẩm! Bé Robi đang di chuyển đến {dest_store}.",
                 "mission": matched,
                 "path": nav_path
             })
@@ -705,9 +705,9 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
 
             action = body.get("action", "stop").lower()
 
-            # Điều hướng tự hành thời gian thực tới gian hàng đích (bám line + né vật cản + khớp ngã rẽ)
+            # Điều hướng tự hành thời gian thực tới điểm đích (bám line + né vật cản + nhận diện góc cua)
             if action == "navigate_to":
-                target = body.get("target", "Highlands Coffee")
+                target = body.get("target", "Điểm chính")
                 if navigator:
                     res = navigator.start_navigation(target, patrol=False)
                     self._send_json({
@@ -776,21 +776,17 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             if navigator:
                 navigator.sync_manual_pose(map_x, map_y, heading)
 
-            # Cập nhật nhãn vị trí hiển thị
-            if map_x < 300 and map_y < 230:
-                robot_state["current_location"] = "Khu Highlands Coffee (Tầng 1)"
-            elif map_x < 300 and map_y >= 230:
-                robot_state["current_location"] = "Khu Phúc Long Tea (Tầng 1)"
-            elif map_x > 640 and map_y < 230:
-                robot_state["current_location"] = "Khu Thời Trang Zara (Tầng 1)"
-            elif map_x > 640 and map_y < 420:
-                robot_state["current_location"] = "Khu Uniqlo LifeWear (Tầng 1)"
-            elif map_x > 640 and map_y >= 420:
-                robot_state["current_location"] = "Khu Siêu Thị MegaMarket (Tầng 1)"
-            elif map_y > 450:
-                robot_state["current_location"] = "Sảnh Lễ Tân & Cổng Chính (Tầng 1)"
+            # Cập nhật nhãn vị trí hiển thị theo bản đồ 1 điểm chính + 2 điểm phụ
+            if map_x > 800:
+                robot_state["current_location"] = "Điểm chính"
+            elif map_x < 380 and map_y > 380:
+                robot_state["current_location"] = "Điểm phụ 2"
+            elif map_x < 380:
+                robot_state["current_location"] = "Góc cua trái"
+            elif map_y > 380:
+                robot_state["current_location"] = "Điểm phụ 1"
             else:
-                robot_state["current_location"] = "Sảnh Trung Tâm & Bàn Ăn (Tầng 1)"
+                robot_state["current_location"] = "Ngã ba giữa"
 
             if action != "stop" and (time.time() - robot_state.get("last_log_drive", 0) > 4):
                 robot_state["last_log_drive"] = time.time()
@@ -842,7 +838,7 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             if body.get("patrol"):
                 res = navigator.start_patrol()
             else:
-                target = body.get("target", "Highlands Coffee")
+                target = body.get("target", "Điểm chính")
                 robot_state["nav_state"] = "FOLLOW_LINE"
                 robot_state["target_store"] = target
                 res = navigator.start_navigation(target, patrol=False)

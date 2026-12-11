@@ -32,80 +32,31 @@ from collections import deque
 # 270° = Hướng Tây (X giảm)
 
 MAP_NODES = {
-    # Quảng trường Sảnh Trung Tâm (Atrium) & Hành lang vòng quanh TTTM (1200 x 760)
-    "N_ATRIUM":    {"x": 580.0, "y": 380.0, "label": "Sảnh Trung Tâm (Bàn A-11)", "is_junction": True},
-    "N_NORTH":     {"x": 580.0, "y": 215.0, "label": "Hành lang Bắc (Bàn A-02)", "is_junction": True},
-    "N_SOUTH":     {"x": 580.0, "y": 540.0, "label": "Sảnh Lễ Tân (Cổng Chính)", "is_junction": True},
-    "N_WEST":      {"x": 360.0, "y": 380.0, "label": "Hành lang Cánh Tây", "is_junction": True},
-    "N_EAST":      {"x": 810.0, "y": 380.0, "label": "Hành lang Cánh Đông", "is_junction": True},
-
-    # Các nút giao góc hành lang rải rác quanh mặt bằng
-    "N_NW":        {"x": 360.0, "y": 215.0, "label": "Ngã tư Tây Bắc", "is_junction": True},
-    "N_NE":        {"x": 810.0, "y": 215.0, "label": "Ngã tư Đông Bắc", "is_junction": True},
-    "N_SW":        {"x": 360.0, "y": 540.0, "label": "Ngã tư Tây Nam", "is_junction": True},
-    "N_SE":        {"x": 810.0, "y": 540.0, "label": "Ngã tư Đông Nam", "is_junction": True},
-
-    # 6 Bàn phục vụ tại Sảnh Trung Tâm
-    "A01":         {"x": 470.0, "y": 215.0, "label": "Bàn A-01", "is_junction": True},
-    "A03":         {"x": 695.0, "y": 215.0, "label": "Bàn A-03", "is_junction": True},
-    "A10":         {"x": 470.0, "y": 380.0, "label": "Bàn A-10", "is_junction": False},
-    "A12":         {"x": 695.0, "y": 380.0, "label": "Bàn A-12", "is_junction": False},
-
-    # Các cửa hàng rải rác như TTTM thực tế (căn vuông góc 90° với trục hành lang)
-    "HIGHLANDS":   {"x": 284.0, "y": 215.0, "label": "Highlands Coffee", "is_junction": False},
-    "TOUS":        {"x": 360.0, "y": 170.0, "label": "Tous les Jours", "is_junction": False},
-    "FAHASA":      {"x": 580.0, "y": 170.0, "label": "Nhà sách Fahasa", "is_junction": False},
-    "GONGCHA":     {"x": 810.0, "y": 170.0, "label": "Gong Cha Tea", "is_junction": False},
-    "ZARA":        {"x": 874.0, "y": 215.0, "label": "Zara Quốc Tế", "is_junction": False},
-    "PHUCLONG":    {"x": 284.0, "y": 380.0, "label": "Phúc Long Tea", "is_junction": False},
-    "UNIQLO":      {"x": 890.0, "y": 380.0, "label": "Uniqlo LifeWear", "is_junction": False},
-    "WC":          {"x": 284.0, "y": 540.0, "label": "WC & Thang máy", "is_junction": False},
-    "MEGAMARKET":  {"x": 874.0, "y": 540.0, "label": "Siêu Thị MegaMarket", "is_junction": False},
+    # 1 Điểm chính (bên phải) + 2 Điểm phụ (nhánh giữa & nhánh trái) theo đúng sơ đồ line thực tế (1200 x 760)
+    "MAIN":   {"x": 1000.0, "y": 220.0, "label": "Điểm chính",   "is_junction": False},
+    "J_MID":  {"x": 590.0,  "y": 220.0, "label": "Ngã ba giữa",  "is_junction": True},
+    "J_LEFT": {"x": 200.0,  "y": 220.0, "label": "Góc cua trái", "is_junction": True},
+    "SUB_1":  {"x": 590.0,  "y": 560.0, "label": "Điểm phụ 1",   "is_junction": False},
+    "SUB_2":  {"x": 200.0,  "y": 560.0, "label": "Điểm phụ 2",   "is_junction": False},
 }
 
 MAP_EDGES = [
-    # Vòng hành lang chính quanh Sảnh Trung Tâm
-    ("N_NW", "A01"), ("A01", "N_NORTH"), ("N_NORTH", "A03"), ("A03", "N_NE"),
-    ("N_NW", "N_WEST"), ("N_WEST", "N_SW"),
-    ("N_NE", "N_EAST"), ("N_EAST", "N_SE"),
-    ("N_SW", "N_SOUTH"), ("N_SOUTH", "N_SE"),
-
-    # Trục xuyên tâm qua Sảnh Trung Tâm & khu bàn ăn
-    ("N_NORTH", "N_ATRIUM"), ("N_ATRIUM", "N_SOUTH"),
-    ("N_WEST", "A10"), ("A10", "N_ATRIUM"), ("N_ATRIUM", "A12"), ("A12", "N_EAST"),
-
-    # Nhánh dẫn vào từng cửa hàng rải rác
-    ("HIGHLANDS", "N_NW"),
-    ("TOUS", "N_NW"),
-    ("FAHASA", "N_NORTH"),
-    ("GONGCHA", "N_NE"),
-    ("ZARA", "N_NE"),
-    ("PHUCLONG", "N_WEST"),
-    ("UNIQLO", "N_EAST"),
-    ("WC", "N_SW"),
-    ("MEGAMARKET", "N_SE"),
+    ("MAIN", "J_MID"),
+    ("J_MID", "J_LEFT"),
+    ("J_MID", "SUB_1"),
+    ("J_LEFT", "SUB_2"),
 ]
 
-# Ánh xạ tên gian hàng/bàn trên UI sang Node ID
+# Ánh xạ tên điểm trên Website sang Node ID
 STORE_NAME_TO_NODE = {
-    "Highlands Coffee": "HIGHLANDS",
-    "Tous les Jours": "TOUS",
-    "Nhà sách Fahasa": "FAHASA",
-    "Gong Cha Tea": "GONGCHA",
-    "Zara Quốc Tế": "ZARA",
-    "Phúc Long Tea": "PHUCLONG",
-    "Uniqlo LifeWear": "UNIQLO",
-    "Siêu Thị MegaMarket": "MEGAMARKET",
-    "Quầy Lễ Tân": "N_SOUTH",
-    "WC & Thang máy": "WC",
-    "Nhà Vệ Sinh & Thang Máy": "WC",
-    "Bàn A-01": "A01",
-    "Bàn A-02": "N_NORTH",
-    "Bàn A-03": "A03",
-    "Bàn A-10": "A10",
-    "Bàn A-11": "N_ATRIUM",
-    "Bàn A-12": "A12",
-    "Sảnh Trung Tâm": "N_ATRIUM",
+    "Điểm chính": "MAIN",
+    "Diem chinh": "MAIN",
+    "Điểm phụ 1": "SUB_1",
+    "Diem phu 1": "SUB_1",
+    "Điểm phụ 2": "SUB_2",
+    "Diem phu 2": "SUB_2",
+    "Ngã ba giữa": "J_MID",
+    "Góc cua trái": "J_LEFT",
 }
 
 # Danh sách kề đồ thị
@@ -154,7 +105,7 @@ def find_shortest_path(start_node, goal_node):
 
 
 def find_nearest_node(x, y):
-    best_id = "N_ATRIUM"
+    best_id = "MAIN"
     best_d = 1e9
     for nid, n in MAP_NODES.items():
         d = math.hypot(n["x"] - x, n["y"] - y)
@@ -226,8 +177,7 @@ class AutonomousNavigator:
         self.enabled = False
         self.patrol_mode = False
         self.patrol_stops = [
-            "Highlands Coffee", "Zara Quốc Tế", "Uniqlo LifeWear",
-            "Siêu Thị MegaMarket", "Phúc Long Tea", "Sảnh Trung Tâm"
+            "Điểm phụ 1", "Điểm phụ 2", "Điểm chính"
         ]
         self.patrol_idx = 0
 
@@ -235,19 +185,19 @@ class AutonomousNavigator:
         self.path_nodes = []
         self.path_idx = 0
         self.target_name = None
-        self.current_node = "N_ATRIUM"
+        self.current_node = "MAIN"
 
         # Tọa độ & hướng thực tế trên map (đồng bộ 2 chiều với robot_state)
-        self.x = float(robot_state.get("map_x", 580.0))
-        self.y = float(robot_state.get("map_y", 380.0))
-        self.heading = float(robot_state.get("heading", 0.0))
+        self.x = float(robot_state.get("map_x", 1000.0))
+        self.y = float(robot_state.get("map_y", 220.0))
+        self.heading = float(robot_state.get("heading", 270.0))
         self.speed = int(robot_state.get("speed", 60))
 
         # Bộ nhớ né vật cản & tính toán quay lại line
         self.avoid_side = 1          # +1: né sang Phải (+deg), -1: né sang Trái (-deg)
-        self.line_ref_heading = 0.0  # Hướng của đoạn line trước khi né
-        self.line_ref_start = (460.0, 270.0)
-        self.line_ref_end = (460.0, 125.0)
+        self.line_ref_heading = 270.0
+        self.line_ref_start = (1000.0, 220.0)
+        self.line_ref_end = (590.0, 220.0)
         self.avoid_target_heading = 0.0
         self.avoid_phase_dist = 0.0
         self.avoid_lateral_offset = 0.0
@@ -256,6 +206,7 @@ class AutonomousNavigator:
         # Bộ nhớ ngã rẽ & hiệu chỉnh vị trí (Re-localization)
         self.last_junction_id = None
         self.last_junction_time = 0.0
+        self.corner_confirm_ticks = 0
         self.last_snap_info = None
         self.turn_target_heading = 0.0
         self.drift_px = 0.0
@@ -303,8 +254,8 @@ class AutonomousNavigator:
                         target_name = k
                         break
             if not target_node:
-                target_node = "N_ATRIUM"
-                target_name = "Sảnh Trung Tâm"
+                target_node = "MAIN"
+                target_name = "Điểm chính"
 
             start_node, dist_to_node = find_nearest_node(self.x, self.y)
             path = find_shortest_path(start_node, target_node)
@@ -468,16 +419,33 @@ class AutonomousNavigator:
     def _sim_line_sensors(self):
         """
         Mô phỏng 3 mắt hồng ngoại TCRT5000 (Trái - Giữa - Phải) gắn trước mũi xe:
-          - Khi ở trên vạch line: mắt nằm trong bán kính 6.5px tính từ đoạn line trả về 1
-          - Khi đi qua nút ngã rẽ (is_junction=True) trong bán kính 11px: cả 3 mắt (1-1-1) cùng kích!
+          - Khi đi qua điểm cua/ngã ba:
+            * Có nhánh rẽ PHẢI -> mắt Giữa + Phải đen (0-1-1)
+            * Có nhánh rẽ TRÁI -> mắt Trái + Giữa đen (1-1-0)
+            * Đâm thẳng vào ngã ba chữ T (có cả 2 bên Trái & Phải) -> cả 3 mắt đen (1-1-1)
+          - Trên đoạn thẳng bình thường -> mắt nằm trong bán kính 6.2px trả về 1.
         """
         rad = math.radians(self.heading)
         fwd_x, fwd_y = math.sin(rad), -math.cos(rad)
         right_x, right_y = math.cos(rad), math.sin(rad)
 
-        # Kiểm tra đi qua vạch ngang ngã rẽ (Junction Cross-Bar)
         for nid, node in MAP_NODES.items():
-            if node["is_junction"] and math.hypot(self.x - node["x"], self.y - node["y"]) <= 11.5:
+            if node["is_junction"] and math.hypot(self.x - node["x"], self.y - node["y"]) <= 12.5:
+                has_left = False
+                has_right = False
+                for nb in ADJACENCY.get(nid, []):
+                    brg = edge_heading(nid, nb)
+                    diff = shortest_angle_diff(self.heading, brg)
+                    if -135.0 <= diff <= -45.0:
+                        has_left = True
+                    elif 45.0 <= diff <= 135.0:
+                        has_right = True
+                if has_left or has_right:
+                    return {
+                        "left": 1 if has_left else 0,
+                        "center": 1,
+                        "right": 1 if has_right else 0,
+                    }
                 return {"left": 1, "center": 1, "right": 1}
 
         sensor_offsets = {
@@ -539,9 +507,9 @@ class AutonomousNavigator:
         elif cmd == "spin_right":
             self.heading = normalize_angle(self.heading + rot_deg)
 
-        # Giới hạn biên hành lang
-        self.x = max(55.0, min(905.0, self.x))
-        self.y = max(55.0, min(545.0, self.y))
+        # Giới hạn biên bản đồ (1200 x 760)
+        self.x = max(55.0, min(1145.0, self.x))
+        self.y = max(55.0, min(705.0, self.y))
 
         # Lưu vệt di chuyển thực tế
         if not self.actual_trail or math.hypot(self.x - self.actual_trail[-1][0], self.y - self.actual_trail[-1][1]) >= 4.0:
@@ -631,18 +599,54 @@ class AutonomousNavigator:
                 self._sync_state_locked(dl, dr, ls)
                 return
 
-            # B. Kiểm tra tới đích cuối cùng hoặc phát hiện ngã rẽ (1-1-1) -> RE-LOCALIZATION SNAP!
-            is_junction_hit = (L == 1 and C == 1 and R == 1)
+            # B. Nhận diện điểm cua / ngã rẽ theo 3 mắt TCRT5000:
+            #   - (0, 1, 1) mắt Giữa + Phải đen -> điểm cua / nhánh bên PHẢI
+            #   - (1, 1, 0) mắt Trái + Giữa đen -> điểm cua / nhánh bên TRÁI
+            #   - (1, 1, 1) cả 3 mắt đen        -> ngã ba chữ T thẳng mặt
             now = time.time()
+            is_all_black = (L == 1 and C == 1 and R == 1)
+            is_right_corner = (L == 0 and C == 1 and R == 1)
+            is_left_corner = (L == 1 and C == 1 and R == 0)
 
-            if dist_to_goal <= 12.0 or (is_junction_hit and dist_to_goal <= 28.0 and (now - self.last_junction_time) > 1.2):
-                # KHỚP LẠI TỌA ĐỘ CHUẨN CỦA NGÃ RẼ LÊN BẢN ĐỒ 2D!
+            # Kiểm tra hình học nhánh sắp tới tại goal_nid để biết mắt nào sẽ báo điểm cua
+            has_left_branch = False
+            has_right_branch = False
+            if goal_pt["is_junction"]:
+                for nb in ADJACENCY.get(goal_nid, []):
+                    brg = edge_heading(goal_nid, nb)
+                    d_ang = shortest_angle_diff(self.heading, brg)
+                    if -135.0 <= d_ang <= -45.0:
+                        has_left_branch = True
+                    elif 45.0 <= d_ang <= 135.0:
+                        has_right_branch = True
+
+            sensor_matches_junction = (
+                is_all_black
+                or (is_right_corner and has_right_branch)
+                or (is_left_corner and has_left_branch)
+            )
+            if sensor_matches_junction:
+                self.corner_confirm_ticks += 1
+            else:
+                self.corner_confirm_ticks = 0
+
+            # Trên phần cứng thật yêu cầu xác nhận 2 chu kỳ liên tiếp (100ms) cho góc 2 mắt để chống nhiễu rung
+            required_ticks = 2 if (self.is_hardware and not is_all_black) else 1
+            is_junction_hit = (
+                goal_pt["is_junction"]
+                and sensor_matches_junction
+                and self.corner_confirm_ticks >= required_ticks
+            )
+
+            if dist_to_goal <= 12.0 or (is_junction_hit and (self.is_hardware or dist_to_goal <= 36.0) and (now - self.last_junction_time) > 1.0):
+                # KHỚP LẠI TỌA ĐỘ CHUẨN CỦA ĐIỂM CUA / NGÃ BA LÊN BẢN ĐỒ 2D!
                 snap_err = round(math.hypot(goal_pt["x"] - self.x, goal_pt["y"] - self.y), 1)
                 self.x = goal_pt["x"]
                 self.y = goal_pt["y"]
                 self.current_node = goal_nid
                 self.last_junction_id = goal_nid
                 self.last_junction_time = now
+                self.corner_confirm_ticks = 0
                 self.drift_px = 0.0
                 self.last_snap_info = {
                     "node": goal_nid,
@@ -665,21 +669,29 @@ class AutonomousNavigator:
                 new_heading = edge_heading(goal_nid, next_nid)
                 turn_diff = shortest_angle_diff(self.heading, new_heading)
 
+                sensor_tag = f"{L}-{C}-{R}"
+                if is_right_corner:
+                    detect_desc = f"Mắt Giữa+Phải đen ({sensor_tag})"
+                elif is_left_corner:
+                    detect_desc = f"Mắt Trái+Giữa đen ({sensor_tag})"
+                else:
+                    detect_desc = f"Cảm biến ({sensor_tag})"
+
                 if abs(turn_diff) > 25.0:
-                    turn_txt = "Rẽ Phải" if turn_diff > 0 else "Rẽ Trái"
+                    turn_txt = "Rẽ Phải 90°" if turn_diff > 0 else "Rẽ Trái 90°"
                     if abs(turn_diff) > 150:
                         turn_txt = "Quay đầu 180°"
                     self._log(
-                        "KHỚP NGÃ RẼ",
-                        f"Nhận diện {goal_pt['label']} (1-1-1) → Hiệu chỉnh vị trí (±{snap_err}px) & {turn_txt} hướng tới {MAP_NODES[next_nid]['label']}.",
+                        "KHỚP ĐIỂM CUA",
+                        f"{detect_desc} tại {goal_pt['label']} → {turn_txt} hướng tới {MAP_NODES[next_nid]['label']}.",
                         "SUCCESS",
                     )
                     self.turn_target_heading = new_heading
                     self.fsm_state = "TURNING_AT_JUNCTION"
                 else:
                     self._log(
-                        "KHỚP NGÃ RẼ",
-                        f"Nhận diện {goal_pt['label']} (1-1-1) → Hiệu chỉnh vị trí (±{snap_err}px) & tiếp tục đi thẳng.",
+                        "KHỚP NGÃ BA",
+                        f"{detect_desc} tại {goal_pt['label']} → Tiếp tục đi thẳng tới {MAP_NODES[next_nid]['label']}.",
                         "INFO",
                     )
                     self.heading = new_heading
