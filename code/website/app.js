@@ -126,7 +126,7 @@
       name: "Bé Robi",
       status_text: "Đang sẵn sàng phục vụ",
       direction: "Đứng yên",
-      speed: 60,
+      speed: 35,
       battery_percent: 88,
       battery_voltage: 11.85,
       emotion: "happy",
