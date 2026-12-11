@@ -362,6 +362,64 @@ class AutonomousNavigator:
                 self.robot_state.get("line_sensor", {"left": 0, "center": 1, "right": 0}),
             )
 
+    def set_initial_station(self, station_name):
+        """Đặt vị trí ban đầu của robot tại Điểm chính / Điểm phụ 1 / Điểm phụ 2 (mặt hướng vào tuyến line)."""
+        with self.lock:
+            node_id = STORE_NAME_TO_NODE.get(station_name)
+            if not node_id:
+                for k, v in STORE_NAME_TO_NODE.items():
+                    if k.lower() == str(station_name).strip().lower():
+                        node_id = v
+                        station_name = k
+                        break
+            if not node_id or node_id not in MAP_NODES:
+                return {"success": False, "error": f"Không tìm thấy điểm '{station_name}' trên bản đồ."}
+
+            pt = MAP_NODES[node_id]
+            default_headings = {
+                "MAIN": 270.0,   # Quay mặt hướng Tây dọc theo tuyến chính
+                "SUB_1": 0.0,    # Quay mặt hướng Bắc ra Ngã rẽ 1
+                "SUB_2": 0.0,    # Quay mặt hướng Bắc ra Ngã rẽ 2
+                "J_MID": 270.0,
+                "J_LEFT": 180.0,
+            }
+            hdg = default_headings.get(node_id, 270.0)
+
+            self.enabled = False
+            self.patrol_mode = False
+            self.face_home_after = False
+            self.post_arrival_turn = False
+            self.fsm_state = "IDLE"
+            self.path_nodes = []
+            self.path_idx = 0
+            self.target_name = None
+            self.x = float(pt["x"])
+            self.y = float(pt["y"])
+            self.heading = hdg
+            self.line_ref_heading = hdg
+            self.current_node = node_id
+            self.all_black_ticks = 0
+            self.corner_l_ticks = 0
+            self.no_line_ticks = 0
+            self.waiting_leave_junction = False
+            self.drift_px = 0.0
+            self.actual_trail.clear()
+            self.actual_trail.append([round(self.x, 1), round(self.y, 1)])
+            self._stop_motors(brake=True)
+            self.robot_state["direction"] = "Đứng yên"
+            self.robot_state["status_text"] = f"Sẵn sàng tại {pt['label']}"
+            self._sync_state_locked(self.last_us_left, self.last_us_right, {"left": 0, "center": 1, "right": 0})
+            self._log("VỊ TRÍ BAN ĐẦU", f"Đã đặt vị trí ban đầu của robot tại {pt['label']} (hướng {hdg:.0f}°).", "INFO")
+            return {
+                "success": True,
+                "station": pt["label"],
+                "node": node_id,
+                "map_x": round(self.x, 1),
+                "map_y": round(self.y, 1),
+                "heading": hdg,
+                "message": f"Đã đặt vị trí ban đầu của robot tại {pt['label']}.",
+            }
+
     def sync_manual_pose(self, x, y, heading):
         """Gọi khi người dùng lái thủ công WASD/Joystick để đồng bộ vị trí vào bộ điều hướng"""
         with self.lock:

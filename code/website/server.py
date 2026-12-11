@@ -983,6 +983,25 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             self._send_json(res)
             return
 
+        elif path == "/api/nav/set_position":
+            user = self._get_auth_user()
+            if not user or user.get("role") not in ["admin", "manager", "staff"]:
+                self._send_json({"error": "Chỉ Nhân viên, Quản lý hoặc Quản trị viên mới có quyền đặt vị trí ban đầu của robot."}, 403)
+                return
+            station = str(body.get("station", "")).strip()
+            if not station:
+                self._send_json({"error": "Vui lòng chọn điểm vị trí ban đầu (Điểm chính, Điểm phụ 1 hoặc Điểm phụ 2)."}, 400)
+                return
+            if navigator:
+                res = navigator.set_initial_station(station)
+                if not res.get("success"):
+                    self._send_json({"error": res.get("error", "Không thể đặt vị trí.")}, 400)
+                    return
+                self._send_json(res)
+                return
+            self._send_json({"error": "Bộ điều hướng chưa sẵn sàng."}, 500)
+            return
+
         elif path == "/api/nav/stop":
             user = self._get_auth_user()
             if not user or user.get("role") not in ["admin", "manager"]:

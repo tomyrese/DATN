@@ -1272,6 +1272,14 @@
               <button type="button" class="btn btn-danger btn-sm" id="btn-map-stop">${ICONS.stop}<span>Dừng robot</span></button>
               <button type="button" class="btn btn-outline btn-sm" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra 3 điểm</span></button>
             </div>
+            <div style="display:flex;gap:8px;align-items:center;padding-top:4px;border-top:1px solid var(--border)">
+              <select id="select-init-station" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--border);font-size:13px;background:#fff;color:var(--ink)">
+                <option value="Điểm chính">Đặt ban đầu: Điểm chính</option>
+                <option value="Điểm phụ 1">Đặt ban đầu: Điểm phụ 1</option>
+                <option value="Điểm phụ 2">Đặt ban đầu: Điểm phụ 2</option>
+              </select>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-set-init-station">${ICONS.pin}<span>Đặt vị trí</span></button>
+            </div>
           ` : ""}
         </div>
       </div>
@@ -1412,6 +1420,31 @@
           showToast(err.message, "error");
         }
       });
+
+      const btnSetInit = document.getElementById("btn-set-init-station");
+      const selInit = document.getElementById("select-init-station");
+      if (btnSetInit && selInit) {
+        if (state.user && state.user.station && STORE_OPTIONS.includes(state.user.station)) {
+          selInit.value = state.user.station;
+        }
+        btnSetInit.addEventListener("click", async () => {
+          const station = selInit.value;
+          try {
+            const res = await apiRequest("/api/nav/set_position", {
+              method: "POST",
+              body: JSON.stringify({ station })
+            });
+            state.navPath = [];
+            if (typeof res.map_x === "number") state.robot.map_x = state.renderPose.x = res.map_x;
+            if (typeof res.map_y === "number") state.robot.map_y = state.renderPose.y = res.map_y;
+            if (typeof res.heading === "number") state.robot.heading = state.renderPose.heading = res.heading;
+            showToast(res.message || `Đã đặt vị trí ban đầu tại ${station}.`, "success");
+            refreshTelemetry();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+      }
     }
   }
 
