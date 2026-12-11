@@ -1,8 +1,13 @@
 """
-Script nhỏ test riêng Camera + TFLite EfficientDet-Lite0 INT8:
-  - Hiển thị khung nhận diện trực tiếp lên cửa sổ Camera (kèm class_id + độ tin cậy).
-  - Khung XANH LÁ: nhận đúng chai nước (ID 43 / 44 / 39).
-  - Khung VÀNG   : vật thể khác (giúp kiểm tra model có đang nhận nhầm ID hoặc độ tin cậy thấp không).
+Script tách riêng chỉ để test Camera + AI TFLite EfficientDet-Lite0 INT8 nhận diện chai nước.
+Không dùng GPIO, không động cơ, không siêu âm, không OLED.
+
+Tính năng:
+  - Hỗ trợ tự động Camera CSI (picamera2) và Webcam USB (OpenCV).
+  - Khung XANH LÁ: nhận đúng chai nước (kèm ID, độ tin cậy, tỉ lệ chiều cao h, vị trí cx).
+  - Khung VÀNG   : vật thể khác (để kiểm tra model có nhận nhầm ID không).
+  - 2 vạch dọc xanh dương: vùng hành lang trước mũi xe (22% -> 78%).
+  - Hoạt động được cả khi có màn hình (GUI) lẫn chạy qua SSH (in log trực tiếp trên terminal).
   - Phím tắt trên cửa sổ Camera:
       'q' : thoát
       'f' : xoay ngược ảnh 180° (nếu lắp ngược camera)
@@ -24,8 +29,11 @@ MODEL_URL = (
     "efficientdet_lite0/int8/1/efficientdet_lite0.tflite"
 )
 
-CONF_THRESH = 0.25          # Hạ thấp xuống 0.25 để dễ quan sát model đang thấy gì
-BOTTLE_IDS = {39, 43, 44}   # Hỗ trợ cả COCO 80-class (39) và 90-class (43/44)
+CONF_THRESH = 0.25          # Hạ thấp để dễ quan sát model đang bắt được gì
+BOTTLE_IDS = {39, 43, 44}   # Hỗ trợ COCO 80-class (39) và COCO 90-class (43/44)
+CENTER_MIN_X = 0.22         # Vùng hành lang trước mũi xe
+CENTER_MAX_X = 0.78
+TRIGGER_H_RATIO = 0.24      # Ngưỡng chiều cao chai để báo "DU GAN"
 CAM_W, CAM_H = 640, 480
 
 
@@ -62,19 +70,22 @@ def get_dequant_tensor(itp, det):
 
 
 def parse_outputs(itp, out_details):
+    """Phân tách an toàn boxes / classes / scores mà không phụ thuộc cứng vào hậu tố :1 / :2."""
     boxes = classes = scores = None
     cands = []
+
     for d in out_details:
         arr = get_dequant_tensor(itp, d)
         name = d.get("name", "").lower()
+
         if arr.ndim == 2 and arr.shape[-1] == 4:
             boxes = arr
         elif arr.ndim == 0 or arr.size == 1:
             continue
         elif arr.ndim == 1:
-            if "score" in name or name.endswith(":1"):
+            if "score" in name:
                 scores = arr
-            elif "class" in name or "categor" in name or name.endswith(":2"):
+            elif "class" in name or "categor" in name:
                 classes = arr
             else:
                 cands.append(arr)
@@ -83,14 +94,20 @@ def parse_outputs(itp, out_details):
         c0, c1 = cands[0], cands[1]
         c0_is_int = bool(np.allclose(c0, np.round(c0), atol=1e-4))
         c1_is_int = bool(np.allclose(c1, np.round(c1), atol=1e-4))
+        c0_in_01 = bool(np.min(c0) >= -0.05 and np.max(c0) <= 1.05)
+        c1_in_01 = bool(np.min(c1) >= -0.05 and np.max(c1) <= 1.05)
+
         if c0_is_int and not c1_is_int:
             classes, scores = c0, c1
         elif c1_is_int and not c0_is_int:
             scores, classes = c0, c1
-        elif np.max(c0) <= 1.01 and np.max(c1) > 1.01:
+        elif c0_in_01 and not c1_in_01:
             scores, classes = c0, c1
+        elif c1_in_01 and not c0_in_01:
+            classes, scores = c0, c1
         else:
             classes, scores = c0, c1
+
     return boxes, classes, scores
 
 
@@ -122,6 +139,7 @@ def main():
     out_det = itp.get_output_details()
     in_h, in_w = int(in_det[0]["shape"][1]), int(in_det[0]["shape"][2])
     in_dtype = in_det[0]["dtype"]
+
     print(f"[AI] Model input: {in_w}x{in_h}, dtype={in_dtype}")
     for idx, od in enumerate(out_det):
         print(f"     out[{idx}]: name={od.get('name')} shape={od['shape']} dtype={od['dtype']} quant={od.get('quantization')}")
@@ -129,7 +147,7 @@ def main():
     cam_type, cam = open_cam()
     has_gui = bool(os.environ.get("DISPLAY"))
     flip_180 = False
-    swap_rb = True  # Cả OpenCV lẫn picamera2(RGB888) đều xuất BGR -> cần đổi sang RGB trước khi đưa vào TFLite
+    swap_rb = True  # Cả OpenCV lẫn picamera2(RGB888) đều xuất BGR -> đổi sang RGB cho TFLite
 
     prev_t = time.monotonic()
     last_log = 0.0
@@ -160,25 +178,43 @@ def main():
             h, w = bgr.shape[:2]
             found_log = []
 
+            # Vẽ 2 đường hành lang trung tâm để dễ căn góc camera
+            cv2.line(bgr, (int(w * CENTER_MIN_X), 0), (int(w * CENTER_MIN_X), h), (255, 180, 0), 1)
+            cv2.line(bgr, (int(w * CENTER_MAX_X), 0), (int(w * CENTER_MAX_X), h), (255, 180, 0), 1)
+
             if boxes is not None and classes is not None and scores is not None:
+                boxes = boxes.copy()
                 if boxes.size > 0 and np.max(boxes) > 2.0:
-                    boxes = boxes / float(in_w)
+                    boxes[:, [0, 2]] /= float(in_h)
+                    boxes[:, [1, 3]] /= float(in_w)
+
                 for i in range(len(scores)):
                     sc = float(scores[i])
                     if sc < CONF_THRESH:
                         continue
                     cid = int(round(float(classes[i])))
-                    ymin, xmin, ymax, xmax = boxes[i]
-                    x1, y1 = max(0, int(xmin * w)), max(0, int(ymin * h))
-                    x2, y2 = min(w - 1, int(xmax * w)), min(h - 1, int(ymax * h))
+                    ymin, xmin, ymax, xmax = np.clip(boxes[i], 0.0, 1.0)
+                    cx = float((xmin + xmax) * 0.5)
+                    bh = float(ymax - ymin)
+
+                    x1, y1 = int(xmin * w), int(ymin * h)
+                    x2, y2 = int(xmax * w), int(ymax * h)
 
                     is_bottle = cid in BOTTLE_IDS
-                    color = (0, 255, 0) if is_bottle else (0, 220, 255)
-                    tag = f"BOTTLE ID:{cid} {sc:.2f}" if is_bottle else f"ID:{cid} {sc:.2f}"
-                    found_log.append(tag)
+                    in_zone = CENTER_MIN_X <= cx <= CENTER_MAX_X
+                    near_enough = bh >= TRIGGER_H_RATIO
 
+                    if is_bottle:
+                        color = (0, 255, 0) if (in_zone and near_enough) else (0, 200, 100)
+                        state = "NE!" if (in_zone and near_enough) else ("ZONE" if in_zone else "OUT")
+                        tag = f"BOTTLE({cid}) {sc:.2f} h={bh:.2f} {state}"
+                    else:
+                        color = (0, 220, 255)
+                        tag = f"ID:{cid} {sc:.2f}"
+
+                    found_log.append(tag)
                     cv2.rectangle(bgr, (x1, y1), (x2, y2), color, 2)
-                    cv2.putText(bgr, tag, (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
+                    cv2.putText(bgr, tag, (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
 
                 if not found_log and len(scores) > 0:
                     top_i = int(np.argmax(scores))
@@ -198,8 +234,11 @@ def main():
                 2,
             )
 
-            if (now - last_log) >= 0.5:
-                print(f"FPS:{fps:4.1f} | Phat hien: {', '.join(found_log[:5]) if found_log else 'KHONG THAY'}        ", end="\r")
+            if (now - last_log) >= 0.4:
+                print(
+                    f"FPS:{fps:4.1f} | Phat hien: {', '.join(found_log[:4]) if found_log else 'KHONG THAY'}          ",
+                    end="\r",
+                )
                 last_log = now
 
             if has_gui:
