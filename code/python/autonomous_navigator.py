@@ -207,6 +207,7 @@ class AutonomousNavigator:
         self.last_junction_id = None
         self.last_junction_time = 0.0
         self.all_black_ticks = 0
+        self.no_line_ticks = 0
         self.waiting_leave_junction = False
         self.last_snap_info = None
         self.turn_target_heading = 0.0
@@ -278,6 +279,7 @@ class AutonomousNavigator:
             self.patrol_mode = patrol
             self.enabled = True
             self.all_black_ticks = 0
+            self.no_line_ticks = 0
             self.waiting_leave_junction = False
             self.actual_trail.clear()
             self.actual_trail.append([round(self.x, 1), round(self.y, 1)])
@@ -582,6 +584,7 @@ class AutonomousNavigator:
                         self.line_ref_heading = self.turn_target_heading
                         self.waiting_leave_junction = False
                         self.all_black_ticks = 0
+                        self.no_line_ticks = 0
                         self.fsm_state = "FOLLOW_LINE"
                         self._stop_motors(brake=True)
                         self._log(
@@ -715,6 +718,7 @@ class AutonomousNavigator:
 
             # C. Luật điều khiển bám vạch line 3 kênh TCRT5000
             if (L, C, R) == (0, 1, 0):
+                self.no_line_ticks = 0
                 # Căn chỉnh nhẹ heading theo hướng đường thẳng về nút tiếp theo (ổn định mượt)
                 desired = normalize_angle(math.degrees(math.atan2(goal_pt["x"] - self.x, -(goal_pt["y"] - self.y))))
                 err = shortest_angle_diff(self.heading, desired)
@@ -722,22 +726,42 @@ class AutonomousNavigator:
                     self.heading = normalize_angle(self.heading + err * 0.25)
                 self._drive_motors("forward", self.speed, dt)
             elif (L == 1 and R == 0):
+                self.no_line_ticks = 0
                 self._drive_motors("turn_left", self.speed * 0.85, dt)
             elif (R == 1 and L == 0):
+                self.no_line_ticks = 0
                 self._drive_motors("turn_right", self.speed * 0.85, dt)
             elif (L, C, R) == (1, 1, 1):
+                self.no_line_ticks = 0
                 # Đang đi qua giữa vạch ngã rẽ (vừa mới khớp xong) -> tiến thẳng qua
                 self._drive_motors("forward", self.speed * 0.85, dt)
             else:
-                # (0, 0, 0) Tạm lệch nhẹ khỏi vạch line -> tự lái hướng về đoạn line mục tiêu
-                desired = normalize_angle(math.degrees(math.atan2(goal_pt["x"] - self.x, -(goal_pt["y"] - self.y))))
-                err = shortest_angle_diff(self.heading, desired)
-                if err < -6:
-                    self._drive_motors("turn_left", self.speed * 0.75, dt)
-                elif err > 6:
-                    self._drive_motors("turn_right", self.speed * 0.75, dt)
+                # (0, 0, 0) - Cả 3 mắt không thấy vạch đen (hết line / cuối đường):
+                self.no_line_ticks += 1
+                if self.is_hardware:
+                    # Giữ tiến nhẹ tối đa 0.30s (6 chu kỳ) chống lọt khe; quá 0.30s coi như HẾT ĐƯỜNG -> DỪNG!
+                    if self.no_line_ticks >= 6:
+                        if is_final_goal:
+                            self.x = goal_pt["x"]
+                            self.y = goal_pt["y"]
+                            self.current_node = goal_nid
+                            self.no_line_ticks = 0
+                            self._finish_arrival(dl, dr, ls)
+                            return
+                        else:
+                            self._stop_motors(brake=True)
+                    else:
+                        self._drive_motors("forward", self.speed * 0.65, dt)
                 else:
-                    self._drive_motors("forward", self.speed * 0.75, dt)
+                    # Mô phỏng PC: tự căn hướng về nút mục tiêu
+                    desired = normalize_angle(math.degrees(math.atan2(goal_pt["x"] - self.x, -(goal_pt["y"] - self.y))))
+                    err = shortest_angle_diff(self.heading, desired)
+                    if err < -6:
+                        self._drive_motors("turn_left", self.speed * 0.75, dt)
+                    elif err > 6:
+                        self._drive_motors("turn_right", self.speed * 0.75, dt)
+                    else:
+                        self._drive_motors("forward", self.speed * 0.75, dt)
 
         # ==============================================================
         # TRẠNG THÁI 3A: NÉ VẬT CẢN - XOAY TÁCH KHỎI VẠCH LINE
