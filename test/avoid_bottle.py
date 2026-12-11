@@ -93,10 +93,12 @@ STRAIGHTEN_RATIO = 0.92          # Tỉ lệ thời gian trả lái song song so
 MIN_PASS_TIME = 0.75             # Thời gian tối thiểu chạy thẳng song song vượt thân chai
 MAX_PASS_TIME = 1.60             # Giới hạn tối đa nếu siêu âm phía chai vẫn báo gần
 TAIL_CLEAR_TIME = 0.28           # Cộng thêm sau khi siêu âm thấy đã qua chai để đuôi xe vượt hẳn
-RETURN_TURN_TIME = 0.45          # Thời gian xoay ngược hướng vào đường chính (~45°)
-MAX_RETURN_SEARCH_TIME = 2.60    # Thời gian tối đa đi chéo tìm lại vạch đen
-MIN_ALIGN_TIME = 0.24            # Thời gian tối thiểu nắn đầu xe thẳng dọc theo line (tránh thoát sớm)
-MAX_ALIGN_TIME = 0.55            # Giới hạn tối đa pha nắn thẳng
+RETURN_TURN_TIME = 0.50          # Thời gian xoay ngược hướng vào đường chính (~45-55°)
+MAX_RETURN_SEARCH_TIME = 3.00    # Thời gian tối đa đi chéo tìm lại vạch đen
+ALIGN_STEP_FWD_TIME = 0.16       # Khi mắt GIỮA (C) chạm line -> tiến nhích 0.16s đưa tâm xe vào vạch trước khi xoay
+ALIGN_PIVOT_SPEED = 0.30         # Tốc độ xoay tại chỗ (bánh ngoài +0.30, bánh trong -0.30) để căn đúng hướng line
+MIN_ALIGN_PIVOT_TIME = 0.18      # Xoay tối thiểu 0.18s tránh thoát sớm khi vạch chưa rời mắt C
+MAX_ALIGN_PIVOT_TIME = 0.85      # Giới hạn tối đa pha xoay căn hướng
 AVOID_COOLDOWN = 1.50            # Thời gian nghỉ sau khi né xong trước khi cho phép kích hoạt né mới
 
 LOOP_DELAY = 0.005               # ~200 Hz vòng điều khiển chính
@@ -898,11 +900,11 @@ try:
         elif mode == "AVOID_RETURN_TURN":
             # PHA 5: Xoay hướng quay ngược vào đường chính (-avoid_dir)
             elapsed = now - mode_start
-            if any_line and elapsed >= 0.15:
-                mode = "AVOID_ALIGN"
+            if val_c == 1 and elapsed >= 0.18:
+                mode = "AVOID_ALIGN_STEP"
                 mode_start = now
-                speed_l, speed_r = turn_speeds(avoid_dir)
-                status_text = "7.NAN THANG LINE"
+                speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
+                status_text = "7A.NHICH VAO LINE"
             elif elapsed >= RETURN_TURN_TIME:
                 mode = "AVOID_RETURN_SEARCH"
                 mode_start = now
@@ -913,13 +915,13 @@ try:
                 status_text = "5.RE VE LINE"
 
         elif mode == "AVOID_RETURN_SEARCH":
-            # PHA 6: Đi thẳng chậm tiến vào đường chính cho đến khi 3 mắt bắt lại vạch đen
+            # PHA 6: Đi thẳng chậm tiến vào đường chính cho đến khi MẮT GIỮA (val_c == 1) bắt được vạch đen
             elapsed = now - mode_start
-            if any_line:
-                mode = "AVOID_ALIGN"
+            if val_c == 1:
+                mode = "AVOID_ALIGN_STEP"
                 mode_start = now
-                speed_l, speed_r = turn_speeds(avoid_dir)
-                status_text = "7.NAN THANG LINE"
+                speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
+                status_text = "7A.NHICH VAO LINE"
             elif elapsed < MAX_RETURN_SEARCH_TIME:
                 speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
                 status_text = "6.DI NGANG VE"
@@ -928,15 +930,27 @@ try:
                 use_brake = True
                 status_text = "KO THAY LINE->DUNG"
 
-        elif mode == "AVOID_ALIGN":
-            # PHA 7: Nắn đầu xe thẳng dọc theo line (giữ tối thiểu MIN_ALIGN_TIME để không lao cắt qua line)
+        elif mode == "AVOID_ALIGN_STEP":
+            # PHA 7A: Khi mắt giữa (C) vừa chạm vạch -> tiến nhích ngắn đưa tâm thân xe vào đúng đường line
             elapsed = now - mode_start
-            if elapsed >= MAX_ALIGN_TIME or (elapsed >= MIN_ALIGN_TIME and line_state == (0, 1, 0)):
+            if elapsed >= ALIGN_STEP_FWD_TIME:
+                mode = "AVOID_ALIGN_PIVOT"
+                mode_start = now
+                speed_l, speed_r = turn_speeds(avoid_dir, outer=ALIGN_PIVOT_SPEED, inner=-ALIGN_PIVOT_SPEED)
+                status_text = "7B.XOAY DUNG HUONG"
+            else:
+                speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
+                status_text = "7A.NHICH VAO LINE"
+
+        elif mode == "AVOID_ALIGN_PIVOT":
+            # PHA 7B: Xoay tại chỗ về đúng hướng line cho đến khi MẮT GIỮA (val_c == 1) quét trúng lại vạch đen
+            elapsed = now - mode_start
+            if elapsed >= MAX_ALIGN_PIVOT_TIME or (elapsed >= MIN_ALIGN_PIVOT_TIME and val_c == 1):
                 mode = "FOLLOW_LINE"
                 mode_start = now
                 lost_since = None
                 all_black_since = None
-                last_dir = 0
+                last_dir = -avoid_dir
                 avoid_cooldown_until = now + AVOID_COOLDOWN
                 with cam_lock:
                     cam_state["reset_req"] = True
@@ -944,8 +958,8 @@ try:
                 speed_l, speed_r = BASE_SPEED, BASE_SPEED
                 status_text = "VE DUNG LINE!"
             else:
-                speed_l, speed_r = turn_speeds(avoid_dir, outer=0.30, inner=-0.08)
-                status_text = "7.NAN THANG LINE"
+                speed_l, speed_r = turn_speeds(avoid_dir, outer=ALIGN_PIVOT_SPEED, inner=-ALIGN_PIVOT_SPEED)
+                status_text = "7B.XOAY DUNG HUONG"
 
         set_motors(speed_l, speed_r, brake=use_brake)
 
