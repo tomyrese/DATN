@@ -419,33 +419,15 @@ class AutonomousNavigator:
     def _sim_line_sensors(self):
         """
         Mô phỏng 3 mắt hồng ngoại TCRT5000 (Trái - Giữa - Phải) gắn trước mũi xe:
-          - Khi đi qua điểm cua/ngã ba:
-            * Có nhánh rẽ PHẢI -> mắt Giữa + Phải đen (0-1-1)
-            * Có nhánh rẽ TRÁI -> mắt Trái + Giữa đen (1-1-0)
-            * Đâm thẳng vào ngã ba chữ T (có cả 2 bên Trái & Phải) -> cả 3 mắt đen (1-1-1)
-          - Trên đoạn thẳng bình thường -> mắt nằm trong bán kính 6.2px trả về 1.
+          - Khi ở trên vạch line: mắt nằm trong bán kính 6.2px tính từ đoạn line trả về 1
+          - Khi đi qua nút ngã rẽ (is_junction=True) trong bán kính 11.5px: cả 3 mắt (1-1-1) cùng kích.
         """
         rad = math.radians(self.heading)
         fwd_x, fwd_y = math.sin(rad), -math.cos(rad)
         right_x, right_y = math.cos(rad), math.sin(rad)
 
         for nid, node in MAP_NODES.items():
-            if node["is_junction"] and math.hypot(self.x - node["x"], self.y - node["y"]) <= 12.5:
-                has_left = False
-                has_right = False
-                for nb in ADJACENCY.get(nid, []):
-                    brg = edge_heading(nid, nb)
-                    diff = shortest_angle_diff(self.heading, brg)
-                    if -135.0 <= diff <= -45.0:
-                        has_left = True
-                    elif 45.0 <= diff <= 135.0:
-                        has_right = True
-                if has_left or has_right:
-                    return {
-                        "left": 1 if has_left else 0,
-                        "center": 1,
-                        "right": 1 if has_right else 0,
-                    }
+            if node["is_junction"] and math.hypot(self.x - node["x"], self.y - node["y"]) <= 11.5:
                 return {"left": 1, "center": 1, "right": 1}
 
         sensor_offsets = {
@@ -599,54 +581,18 @@ class AutonomousNavigator:
                 self._sync_state_locked(dl, dr, ls)
                 return
 
-            # B. Nhận diện điểm cua / ngã rẽ theo 3 mắt TCRT5000:
-            #   - (0, 1, 1) mắt Giữa + Phải đen -> điểm cua / nhánh bên PHẢI
-            #   - (1, 1, 0) mắt Trái + Giữa đen -> điểm cua / nhánh bên TRÁI
-            #   - (1, 1, 1) cả 3 mắt đen        -> ngã ba chữ T thẳng mặt
+            # B. Kiểm tra tới đích hoặc nhận diện ngã rẽ (chỉ dùng 1-1-1 / tọa độ nút, bỏ kích hoạt 2 mắt)
             now = time.time()
-            is_all_black = (L == 1 and C == 1 and R == 1)
-            is_right_corner = (L == 0 and C == 1 and R == 1)
-            is_left_corner = (L == 1 and C == 1 and R == 0)
+            is_junction_hit = (L == 1 and C == 1 and R == 1)
 
-            # Kiểm tra hình học nhánh sắp tới tại goal_nid để biết mắt nào sẽ báo điểm cua
-            has_left_branch = False
-            has_right_branch = False
-            if goal_pt["is_junction"]:
-                for nb in ADJACENCY.get(goal_nid, []):
-                    brg = edge_heading(goal_nid, nb)
-                    d_ang = shortest_angle_diff(self.heading, brg)
-                    if -135.0 <= d_ang <= -45.0:
-                        has_left_branch = True
-                    elif 45.0 <= d_ang <= 135.0:
-                        has_right_branch = True
-
-            sensor_matches_junction = (
-                is_all_black
-                or (is_right_corner and has_right_branch)
-                or (is_left_corner and has_left_branch)
-            )
-            if sensor_matches_junction:
-                self.corner_confirm_ticks += 1
-            else:
-                self.corner_confirm_ticks = 0
-
-            # Trên phần cứng thật yêu cầu xác nhận 2 chu kỳ liên tiếp (100ms) cho góc 2 mắt để chống nhiễu rung
-            required_ticks = 2 if (self.is_hardware and not is_all_black) else 1
-            is_junction_hit = (
-                goal_pt["is_junction"]
-                and sensor_matches_junction
-                and self.corner_confirm_ticks >= required_ticks
-            )
-
-            if dist_to_goal <= 12.0 or (is_junction_hit and (self.is_hardware or dist_to_goal <= 36.0) and (now - self.last_junction_time) > 1.0):
-                # KHỚP LẠI TỌA ĐỘ CHUẨN CỦA ĐIỂM CUA / NGÃ BA LÊN BẢN ĐỒ 2D!
+            if dist_to_goal <= 12.0 or (is_junction_hit and dist_to_goal <= 28.0 and (now - self.last_junction_time) > 1.2):
+                # KHỚP LẠI TỌA ĐỘ CHUẨN CỦA NGÃ RẼ LÊN BẢN ĐỒ 2D!
                 snap_err = round(math.hypot(goal_pt["x"] - self.x, goal_pt["y"] - self.y), 1)
                 self.x = goal_pt["x"]
                 self.y = goal_pt["y"]
                 self.current_node = goal_nid
                 self.last_junction_id = goal_nid
                 self.last_junction_time = now
-                self.corner_confirm_ticks = 0
                 self.drift_px = 0.0
                 self.last_snap_info = {
                     "node": goal_nid,
@@ -669,29 +615,21 @@ class AutonomousNavigator:
                 new_heading = edge_heading(goal_nid, next_nid)
                 turn_diff = shortest_angle_diff(self.heading, new_heading)
 
-                sensor_tag = f"{L}-{C}-{R}"
-                if is_right_corner:
-                    detect_desc = f"Mắt Giữa+Phải đen ({sensor_tag})"
-                elif is_left_corner:
-                    detect_desc = f"Mắt Trái+Giữa đen ({sensor_tag})"
-                else:
-                    detect_desc = f"Cảm biến ({sensor_tag})"
-
                 if abs(turn_diff) > 25.0:
                     turn_txt = "Rẽ Phải 90°" if turn_diff > 0 else "Rẽ Trái 90°"
                     if abs(turn_diff) > 150:
                         turn_txt = "Quay đầu 180°"
                     self._log(
-                        "KHỚP ĐIỂM CUA",
-                        f"{detect_desc} tại {goal_pt['label']} → {turn_txt} hướng tới {MAP_NODES[next_nid]['label']}.",
+                        "KHỚP NGÃ RẼ",
+                        f"Đến {goal_pt['label']} → {turn_txt} hướng tới {MAP_NODES[next_nid]['label']}.",
                         "SUCCESS",
                     )
                     self.turn_target_heading = new_heading
                     self.fsm_state = "TURNING_AT_JUNCTION"
                 else:
                     self._log(
-                        "KHỚP NGÃ BA",
-                        f"{detect_desc} tại {goal_pt['label']} → Tiếp tục đi thẳng tới {MAP_NODES[next_nid]['label']}.",
+                        "KHỚP NGÃ RẼ",
+                        f"Đến {goal_pt['label']} → Tiếp tục đi thẳng tới {MAP_NODES[next_nid]['label']}.",
                         "INFO",
                     )
                     self.heading = new_heading
