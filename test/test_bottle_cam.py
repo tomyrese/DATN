@@ -39,7 +39,12 @@ CONFIRM_FRAMES = 2          # Xuất hiện liên tục >= 2 khung hình mới x
 CENTER_MIN_X = 0.22         # Vùng hành lang trước mũi xe
 CENTER_MAX_X = 0.78
 TRIGGER_H_RATIO = 0.24      # Ngưỡng chiều cao chai để báo "DU GAN"
-CAM_W, CAM_H = 640, 480
+
+# Tối ưu tiết kiệm điện & tránh sụt áp trên Pi 4
+CAM_W, CAM_H = 320, 240     # Giảm từ 640x480 -> 320x240 (khớp input 320x320 của model, giảm tải ISP)
+CAM_FPS = 10                # Khóa cảm biến camera ở 10 FPS thay vì 30 FPS
+AI_THREADS = 2              # Giảm từ 3 -> 2 luồng CPU tránh dòng đỉnh gây Low Voltage
+TARGET_AI_FPS = 7.0         # Giới hạn vòng lặp AI ~7 FPS để CPU có khoảng nghỉ giữa các khung hình
 
 
 def ensure_model():
@@ -59,7 +64,7 @@ def load_interpreter():
         except ImportError:
             from tensorflow.lite.python.interpreter import Interpreter
 
-    itp = Interpreter(model_path=MODEL_PATH, num_threads=3)
+    itp = Interpreter(model_path=MODEL_PATH, num_threads=AI_THREADS)
     itp.allocate_tensors()
     return itp
 
@@ -160,17 +165,22 @@ def open_cam():
         from picamera2 import Picamera2
 
         cam = Picamera2()
-        cfg = cam.create_preview_configuration(main={"size": (CAM_W, CAM_H), "format": "RGB888"})
+        cfg = cam.create_preview_configuration(
+            main={"size": (CAM_W, CAM_H), "format": "RGB888"},
+            controls={"FrameRate": CAM_FPS},
+            buffer_count=2,
+        )
         cam.configure(cfg)
         cam.start()
         time.sleep(0.5)
-        print("[CAM] Dùng Camera CSI (picamera2). Lưu ý: 'RGB888' của picamera2 là thứ tự BGR của OpenCV.")
+        print(f"[CAM] Dùng Camera CSI (picamera2) {CAM_W}x{CAM_H} @ {CAM_FPS}fps (tiết kiệm điện).")
         return "picam2", cam
     except Exception as e:
         print(f"[CAM] Chuyển sang OpenCV USB cam ({e})")
         cap = cv2.VideoCapture(0)
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAM_W)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAM_H)
+        cap.set(cv2.CAP_PROP_FPS, CAM_FPS)
         if not cap.isOpened():
             raise RuntimeError("Không mở được camera!")
         return "opencv", cap
@@ -195,11 +205,13 @@ def main():
     conf_thresh = CONF_THRESH
     confirm_hits = 0
 
+    min_frame_dt = 1.0 / TARGET_AI_FPS if TARGET_AI_FPS > 0 else 0.0
     prev_t = time.monotonic()
     last_log = 0.0
 
     try:
         while True:
+            loop_t0 = time.monotonic()
             if cam_type == "picam2":
                 bgr = cam.capture_array()
             else:
@@ -255,10 +267,12 @@ def main():
             filtered_bottles = []
             for sc, box in sorted(raw_bottles, key=lambda x: x[0], reverse=True):
                 ymin, xmin, ymax, xmax = box
-                w_px = (xmax - xmin) * w
-                h_px = (ymax - ymin) * h
-                if w_px < 14 or h_px < 24:
+                bw = xmax - xmin
+                bh = ymax - ymin
+                if bw < 0.025 or bh < 0.05:
                     continue
+                w_px = bw * w
+                h_px = bh * h
                 aspect_hw = h_px / max(1.0, w_px)
                 if not (MIN_ASPECT_HW <= aspect_hw <= MAX_ASPECT_HW):
                     continue
@@ -307,12 +321,12 @@ def main():
 
             cv2.putText(
                 bgr,
-                f"FPS:{fps:.1f} | conf>={conf_thresh:.2f} (+/-) | q:thoat f:xoay c:mau",
-                (8, 22),
+                f"FPS:{fps:.1f} c>={conf_thresh:.2f} (+/-) q/f/c",
+                (6, 16),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.5,
+                0.42,
                 (255, 255, 255),
-                2,
+                1,
             )
 
             if (now - last_log) >= 0.4:
@@ -335,6 +349,11 @@ def main():
                     conf_thresh = min(0.90, round(conf_thresh + 0.05, 2))
                 elif key in (ord("-"), ord("_")):
                     conf_thresh = max(0.20, round(conf_thresh - 0.05, 2))
+
+            # Nghỉ ngắn giữa các khung hình để giới hạn FPS & giảm dòng đỉnh CPU
+            sleep_s = min_frame_dt - (time.monotonic() - loop_t0)
+            if sleep_s > 0:
+                time.sleep(sleep_s)
 
     except KeyboardInterrupt:
         print("\nĐã dừng test.")
