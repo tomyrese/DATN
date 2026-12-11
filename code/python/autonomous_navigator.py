@@ -214,6 +214,9 @@ class AutonomousNavigator:
         self.turn_angle_abs = 90.0
         self.turn_elapsed = 0.0
         self.turn_left_old_line = False
+        self.face_home_after = False       # True: khi về tới Điểm chính tự quay 180° đứng sẵn tư thế ban đầu (270°)
+        self.post_arrival_turn = False     # Đang xoay 180° định vị lại hướng ban đầu tại Điểm chính
+        self.segment_start_time = 0.0
         self.drift_px = 0.0
         self.actual_trail = deque(maxlen=160)
 
@@ -247,8 +250,8 @@ class AutonomousNavigator:
             "stores": STORE_NAME_TO_NODE,
         }
 
-    def start_navigation(self, target_name, patrol=False):
-        """Lập lộ trình bám line tới gian hàng/bàn đích và kích hoạt vòng lặp tự hành"""
+    def start_navigation(self, target_name, patrol=False, face_home_after=False):
+        """Lập lộ trình bám line tới điểm đích và kích hoạt vòng lặp tự hành"""
         with self.lock:
             target_node = STORE_NAME_TO_NODE.get(target_name)
             if not target_node:
@@ -277,10 +280,13 @@ class AutonomousNavigator:
             self.path_nodes = path
             self.path_idx = 0
             self.patrol_mode = patrol
+            self.face_home_after = bool(face_home_after and target_node == "MAIN")
+            self.post_arrival_turn = False
             self.enabled = True
             self.all_black_ticks = 0
             self.no_line_ticks = 0
             self.waiting_leave_junction = False
+            self.segment_start_time = time.time()
             self.actual_trail.clear()
             self.actual_trail.append([round(self.x, 1), round(self.y, 1)])
 
@@ -585,13 +591,21 @@ class AutonomousNavigator:
                         self.waiting_leave_junction = False
                         self.all_black_ticks = 0
                         self.no_line_ticks = 0
-                        self.fsm_state = "FOLLOW_LINE"
+                        self.segment_start_time = time.time()
                         self._stop_motors(brake=True)
-                        self._log(
-                            "CĂN LINE SAU RẼ",
-                            f"Đã xoay xong & {'bắt đúng tâm line (C=0)' if caught_new_line else 'hết góc xoay an toàn'} → Chuyển bám line căn chỉnh.",
-                            "SUCCESS",
-                        )
+                        if self.post_arrival_turn:
+                            self.post_arrival_turn = False
+                            self.face_home_after = False
+                            self.enabled = False
+                            self.fsm_state = "IDLE"
+                            self._log("VỊ TRÍ BAN ĐẦU", "Bé Robi đã quay 180° đứng đúng vị trí Điểm chính, sẵn sàng cho đơn mới!", "SUCCESS")
+                        else:
+                            self.fsm_state = "FOLLOW_LINE"
+                            self._log(
+                                "CĂN LINE SAU RẼ",
+                                f"Đã xoay xong & {'bắt đúng tâm line (C=0)' if caught_new_line else 'hết góc xoay an toàn'} → Chuyển bám line căn chỉnh.",
+                                "SUCCESS",
+                            )
                     elif diff < 0:
                         self._drive_motors("spin_left", 32, dt)
                     else:
@@ -601,8 +615,17 @@ class AutonomousNavigator:
                 if abs(diff) <= 6.5:
                     self.heading = self.turn_target_heading
                     self.line_ref_heading = self.turn_target_heading
-                    self.fsm_state = "FOLLOW_LINE"
-                    self._drive_motors("forward", self.speed * 0.7, dt)
+                    self.segment_start_time = time.time()
+                    if self.post_arrival_turn:
+                        self.post_arrival_turn = False
+                        self.face_home_after = False
+                        self.enabled = False
+                        self.fsm_state = "IDLE"
+                        self._stop_motors(brake=True)
+                        self._log("VỊ TRÍ BAN ĐẦU", "Bé Robi đã quay 180° đứng đúng vị trí Điểm chính, sẵn sàng cho đơn mới!", "SUCCESS")
+                    else:
+                        self.fsm_state = "FOLLOW_LINE"
+                        self._drive_motors("forward", self.speed * 0.7, dt)
                 elif diff < 0:
                     self._drive_motors("spin_left", 50, dt)
                 else:
@@ -740,7 +763,7 @@ class AutonomousNavigator:
                 self.no_line_ticks += 1
                 if self.is_hardware:
                     # Giữ tiến nhẹ tối đa 0.30s (6 chu kỳ) chống lọt khe; quá 0.30s coi như HẾT ĐƯỜNG -> DỪNG!
-                    if self.no_line_ticks >= 6:
+                    if self.no_line_ticks >= 6 and (time.time() - self.segment_start_time) > 0.8:
                         if is_final_goal:
                             self.x = goal_pt["x"]
                             self.y = goal_pt["y"]
@@ -870,6 +893,24 @@ class AutonomousNavigator:
         self._stop_motors(brake=True)
         arrived_target = self.target_name or MAP_NODES[self.current_node]["label"]
         self._log("HOÀN THÀNH", f"Bé Robi đã bám line an toàn tới đích: {arrived_target}!", "SUCCESS")
+
+        # Nếu vừa tự động quay về Điểm chính sau khi giao xong -> xoay 180° đứng đúng tư thế ban đầu (270°)
+        if self.face_home_after and self.current_node == "MAIN":
+            diff_home = shortest_angle_diff(self.heading, 270.0)
+            if abs(diff_home) > 25.0:
+                self.post_arrival_turn = True
+                self.turn_target_heading = 270.0
+                self.turn_angle_abs = abs(diff_home)
+                self.turn_elapsed = 0.0
+                self.turn_left_old_line = False
+                self.fsm_state = "TURNING_AT_JUNCTION"
+                self._sync_state_locked(dl, dr, ls)
+                return
+            self.face_home_after = False
+            self.enabled = False
+            self.fsm_state = "IDLE"
+            self._sync_state_locked(dl, dr, ls)
+            return
 
         if self.patrol_mode:
             # Chuyển sang điểm tuần tra tiếp theo

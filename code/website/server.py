@@ -629,19 +629,22 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             matched["completedAt"] = datetime.datetime.now().strftime("%H:%M - %d/%m/%Y")
             save_json(MISSIONS_FILE, missions)
 
+            return_path = []
             if navigator:
-                navigator.stop_navigation(emergency=False)
+                nav_res = navigator.start_navigation("Điểm chính", patrol=False, face_home_after=True)
+                return_path = nav_res.get("path", [])
 
             robot_state["emotion"] = "laughing"
-            add_system_log("GIAO HÀNG", f"Nhân viên '{matched.get('destination')}' đã xác nhận nhận đơn #{matched.get('id')} ({matched.get('item')}). Hoàn tất đơn.", "SUCCESS")
+            add_system_log("GIAO HÀNG", f"Đã nhận bưu phẩm đơn #{matched.get('id')} tại '{matched.get('destination')}'. Robot tự động quay đầu về lại Điểm chính.", "SUCCESS")
 
             self._send_json({
                 "status": "success",
                 "success": True,
-                "message": f"Đơn hàng #{matched.get('id')} đã được giao xong tại {matched.get('destination')}!",
+                "message": f"Đã giao xong đơn #{matched.get('id')}! Bé Robi đang tự động quay lại Điểm chính.",
                 "store": matched.get("store"),
                 "destination": matched.get("destination"),
-                "item": matched.get("item")
+                "item": matched.get("item"),
+                "path": return_path
             })
             return
 
