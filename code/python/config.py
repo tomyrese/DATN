@@ -44,13 +44,12 @@ RIGHT_MOTORS_CONFIG = {
     # Header Pi 4 Pin 32 -> BCM GPIO 12 (Hardware PWM0)
     "PWM_PIN": 12,
 
-    # Chân định hướng 1 (/AIN1_R: U_TB2 Pad 3 & Pad 5)
-    # Header Pi 4 Pin 36 -> BCM GPIO 16
-    "IN1_PIN": 16,
-
-    # Chân định hướng 2 (/AIN2_R: U_TB2 Pad 2 & Pad 6)
+    # Đã đảo IN1/IN2 đồng bộ với test/lio.py để 2 bánh phải quay tiến cùng chiều 2 bánh trái
     # Header Pi 4 Pin 38 -> BCM GPIO 20
-    "IN2_PIN": 20,
+    "IN1_PIN": 20,
+
+    # Header Pi 4 Pin 36 -> BCM GPIO 16
+    "IN2_PIN": 16,
 
     # Chân STBY nối cứng lên /+3V3_LOGIC (Header Pin 1) trên PCB 2 lớp
     "STBY_PIN": None,

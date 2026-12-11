@@ -563,8 +563,8 @@ class AutonomousNavigator:
         # TRẠNG THÁI 2: BÁM VẠCH LINE 3 KÊNH + QUÉT VẬT CẢN + NGÃ RẼ
         # ==============================================================
         elif self.fsm_state == "FOLLOW_LINE":
-            # A. Phát hiện vật cản phía trước -> Bắt đầu chuỗi né & tính toán quay lại line!
-            if min_d < self.AVOID_TRIGGER_CM and dist_to_goal > 22.0:
+            # A. Phát hiện vật cản phía trước (chỉ bật trong chế độ mô phỏng PC; trên phần cứng thật 2 HC-SR04 gắn vuông góc 2 bên hông nên không kích hoạt né từ HC ở pha bám line)
+            if (not self.is_hardware) and min_d < self.AVOID_TRIGGER_CM and dist_to_goal > 22.0:
                 self.avoid_side = -1 if dl > dr else 1  # Bên nào thoáng hơn thì né sang bên đó
                 self.line_ref_heading = normalize_angle(
                     math.degrees(math.atan2(goal_pt["x"] - self.x, -(goal_pt["y"] - self.y)))
@@ -694,18 +694,15 @@ class AutonomousNavigator:
         # TRẠNG THÁI 3A: NÉ VẬT CẢN - XOAY TÁCH KHỎI VẠCH LINE
         # ==============================================================
         elif self.fsm_state == "AVOID_TURN_OUT":
-            if min_d < self.DANGER_STOP_CM:
-                self._drive_motors("reverse", 40, dt)
+            diff = shortest_angle_diff(self.heading, self.avoid_target_heading)
+            if abs(diff) <= 6.0:
+                self.heading = self.avoid_target_heading
+                self.avoid_phase_dist = 0.0
+                self.fsm_state = "AVOID_PASS_SIDE"
+            elif diff < 0:
+                self._drive_motors("spin_left", 30, dt)
             else:
-                diff = shortest_angle_diff(self.heading, self.avoid_target_heading)
-                if abs(diff) <= 6.0:
-                    self.heading = self.avoid_target_heading
-                    self.avoid_phase_dist = 0.0
-                    self.fsm_state = "AVOID_PASS_SIDE"
-                elif diff < 0:
-                    self._drive_motors("spin_left", 30, dt)
-                else:
-                    self._drive_motors("spin_right", 30, dt)
+                self._drive_motors("spin_right", 30, dt)
 
         # ==============================================================
         # TRẠNG THÁI 3B: NÉ VẬT CẢN - VÒNG QUA BÊN HÔNG VẬT CẢN
