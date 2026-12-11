@@ -218,6 +218,10 @@ class AutonomousNavigator:
         self.face_home_after = False       # True: khi về tới Điểm chính tự quay 180° đứng sẵn tư thế ban đầu (270°)
         self.post_arrival_turn = False     # Đang xoay 180° định vị lại hướng ban đầu tại Điểm chính
         self.segment_start_time = 0.0
+        self.last_us_read_time = 0.0
+        self.last_us_left = 120.0
+        self.last_us_right = 120.0
+        self.us_read_left_next = True
         self.drift_px = 0.0
         self.actual_trail = deque(maxlen=160)
 
@@ -398,11 +402,21 @@ class AutonomousNavigator:
     # ------------------------------------------------------------------
     def _read_sensors(self):
         if self.is_hardware:
-            dl, dr = self.sonar_hw.read_both_cm(inter_sensor_delay=0.008)
-            dl = dl if dl is not None else 120.0
-            dr = dr if dr is not None else 120.0
+            # Luôn đọc cảm biến dò line 3 mắt ở tần số cao 50 Hz (~1ms) để khóa line cực chính xác.
+            # KHÔNG đọc siêu âm trong pha đang xoay (TURNING_AT_JUNCTION) và chỉ đọc luân phiên 1 bên mỗi 0.15s
+            # để tránh timeout HC-SR04 làm trễ vòng điều khiển (trước đây block 70-100ms gây xoay lố line!).
+            now = time.perf_counter()
+            if self.fsm_state != "TURNING_AT_JUNCTION" and (now - self.last_us_read_time) >= 0.15:
+                if self.us_read_left_next:
+                    d = self.sonar_hw.read_left_cm()
+                    self.last_us_left = d if d is not None else 120.0
+                else:
+                    d = self.sonar_hw.read_right_cm()
+                    self.last_us_right = d if d is not None else 120.0
+                self.us_read_left_next = not self.us_read_left_next
+                self.last_us_read_time = now
             ls = self.line_hw.read_channels()
-            return round(dl, 1), round(dr, 1), ls
+            return round(self.last_us_left, 1), round(self.last_us_right, 1), ls
 
         # MÔ PHỎNG VẬT LÝ:
         # 1. Tính cảm biến siêu âm Trái (-22°) & Phải (+22°) bằng Raycasting tới các vật cản
@@ -528,10 +542,10 @@ class AutonomousNavigator:
                 self.robot_hw.disable()
 
     # ------------------------------------------------------------------
-    # VÒNG LẶP ĐIỀU KHIỂN 20 Hz (STATE MACHINE)
+    # VÒNG LẶP ĐIỀU KHIỂN 50 Hz (STATE MACHINE - PHẢN HỒI 20ms CỰC NHẠY)
     # ------------------------------------------------------------------
     def _control_loop(self):
-        dt = 0.05
+        dt = 0.02
         while not self._stop_event.is_set():
             t0 = time.perf_counter()
             with self.lock:
@@ -542,7 +556,7 @@ class AutonomousNavigator:
                     dl, dr, ls = self._read_sensors()
                     self._sync_state_locked(dl, dr, ls)
             elapsed = time.perf_counter() - t0
-            time.sleep(max(0.01, dt - elapsed))
+            time.sleep(max(0.002, dt - elapsed))
 
     def _step_fsm(self, dt):
         dl, dr, ls = self._read_sensors()
@@ -581,11 +595,12 @@ class AutonomousNavigator:
                     if C == 0:
                         self.turn_left_old_line = True
 
-                    # Dừng xoay ngay khi đã rời line cũ + xoay đủ tối thiểu + mắt GIỮA (C=1 / raw=0) bắt trúng line mới!
+                    # Khóa chính xác tâm line (0, 1, 0) trước; nếu quá min_pivot_s + 0.20s thì chấp nhận C == 1
+                    exact_center = (L == 0 and C == 1 and R == 0)
                     caught_new_line = (
                         pivot_t >= min_pivot_s
                         and self.turn_left_old_line
-                        and (C == 1)
+                        and (exact_center or (C == 1 and pivot_t >= min_pivot_s + 0.20))
                     )
                     if caught_new_line or pivot_t >= max_pivot_s:
                         self.heading = self.turn_target_heading
@@ -596,7 +611,7 @@ class AutonomousNavigator:
                         self.no_line_ticks = 0
                         self.segment_start_time = time.time()
                         self._stop_motors(brake=True)
-                        time.sleep(0.06)  # Phanh hãm quán tính ngắn giúp xe khóa chết đúng tâm line
+                        time.sleep(0.08)  # Phanh hãm quán tính giúp xe dừng chết đúng tâm line
                         if self.post_arrival_turn:
                             self.post_arrival_turn = False
                             self.face_home_after = False
@@ -698,13 +713,13 @@ class AutonomousNavigator:
                     self.corner_l_ticks += 1
                 else:
                     self.corner_l_ticks = 0
-                if self.corner_l_ticks >= 2 and (now - self.last_junction_time) > 1.0:
+                if self.corner_l_ticks >= 4 and (now - self.last_junction_time) > 1.0:
                     l_corner_hit = True
             else:
                 self.corner_l_ticks = 0
 
-            # Trên phần cứng thật: cần 2 chu kỳ liên tiếp (100ms) cho ngã rẽ (1-1-1), 3 chu kỳ (150ms) cho vạch dừng điểm đích
-            req_ticks = (3 if is_final_goal else 2) if self.is_hardware else 1
+            # Trên phần cứng thật (50 Hz): cần 4 chu kỳ liên tiếp (80ms) cho ngã rẽ (1-1-1), 7 chu kỳ (140ms) cho vạch dừng điểm đích
+            req_ticks = (7 if is_final_goal else 4) if self.is_hardware else 1
             full1_trigger = (
                 is_all_black
                 and not self.waiting_leave_junction
@@ -801,8 +816,8 @@ class AutonomousNavigator:
                 # (0, 0, 0) - Cả 3 mắt không thấy vạch đen (hết line / cuối đường):
                 self.no_line_ticks += 1
                 if self.is_hardware:
-                    # Giữ tiến nhẹ tối đa 0.30s (6 chu kỳ) chống lọt khe; quá 0.30s coi như HẾT ĐƯỜNG -> DỪNG!
-                    if self.no_line_ticks >= 6 and (time.time() - self.segment_start_time) > 0.8:
+                    # Giữ tiến nhẹ tối đa 0.30s (15 chu kỳ ở 50 Hz) chống lọt khe; quá 0.30s coi như HẾT ĐƯỜNG -> DỪNG!
+                    if self.no_line_ticks >= 15 and (time.time() - self.segment_start_time) > 0.8:
                         if is_final_goal:
                             self.x = goal_pt["x"]
                             self.y = goal_pt["y"]
