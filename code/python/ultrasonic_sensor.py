@@ -130,8 +130,10 @@ class DualUltrasonicSensor:
 class LineTrackingSensor:
     """Đọc trạng thái cảm biến dò line 3 kênh TCRT5000 (U_LINE: LINE_L=10, LINE_C=9, LINE_R=11)"""
 
-    def __init__(self, use_hardware=True):
+    def __init__(self, use_hardware=True, black_is_low=True, samples=5):
         self.is_hardware = HARDWARE_AVAILABLE and use_hardware
+        self.black_is_low = black_is_low  # True: phần cứng xuất 0 = VẠCH ĐEN, 1 = NỀN TRẮNG (giống lio.py)
+        self.samples = max(1, int(samples))
         self.left_pin = LINE_SENSOR_CONFIG["LEFT_PIN"]
         self.center_pin = LINE_SENSOR_CONFIG["CENTER_PIN"]
         self.right_pin = LINE_SENSOR_CONFIG["RIGHT_PIN"]
@@ -144,13 +146,41 @@ class LineTrackingSensor:
             GPIO.setup(self.right_pin, GPIO.IN)
 
     def read_channels(self):
-        """Trả về dict trạng thái 3 kênh (0: nền sáng, 1: vạch đen)"""
+        """
+        Đọc 3 kênh với lọc đa số (Majority Vote) và chuẩn hóa về:
+          1 = Gặp VẠCH ĐEN (Line)
+          0 = Nền trắng
+        Khi phần cứng black_is_low=True:
+          - Raw 0 0 0 (full đen)  -> chuẩn hóa 1 1 1 (ngã rẽ)
+          - Raw 1 0 1 (center=0)  -> chuẩn hóa 0 1 0 (đi thẳng đúng line)
+        """
         if not self.is_hardware:
             return {"left": 0, "center": 1, "right": 0}
+
+        sum_l = sum_c = sum_r = 0
+        threshold = (self.samples // 2) + 1
+        for _ in range(self.samples):
+            sum_l += int(GPIO.input(self.left_pin))
+            sum_c += int(GPIO.input(self.center_pin))
+            sum_r += int(GPIO.input(self.right_pin))
+            time.sleep(0.0002)
+
+        raw_l = 1 if sum_l >= threshold else 0
+        raw_c = 1 if sum_c >= threshold else 0
+        raw_r = 1 if sum_r >= threshold else 0
+
+        if self.black_is_low:
+            val_l, val_c, val_r = 1 - raw_l, 1 - raw_c, 1 - raw_r
+        else:
+            val_l, val_c, val_r = raw_l, raw_c, raw_r
+
         return {
-            "left": int(GPIO.input(self.left_pin)),
-            "center": int(GPIO.input(self.center_pin)),
-            "right": int(GPIO.input(self.right_pin)),
+            "left": val_l,
+            "center": val_c,
+            "right": val_r,
+            "raw_left": raw_l,
+            "raw_center": raw_c,
+            "raw_right": raw_r,
         }
 
     def cleanup(self):
