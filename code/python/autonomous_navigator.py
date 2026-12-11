@@ -215,6 +215,7 @@ class AutonomousNavigator:
         self.turn_angle_abs = 90.0
         self.turn_elapsed = 0.0
         self.turn_left_old_line = False
+        self.turn_skip_step_fwd = False    # True khi bắt góc L bằng hết vạch (0,0,0) -> tâm xe đã ở đúng góc, xoay luôn không nhích thêm
         self.face_home_after = False       # True: khi về tới Điểm chính tự quay 180° đứng sẵn tư thế ban đầu (270°)
         self.post_arrival_turn = False     # Đang xoay 180° định vị lại hướng ban đầu tại Điểm chính
         self.segment_start_time = 0.0
@@ -321,6 +322,7 @@ class AutonomousNavigator:
                 self.turn_angle_abs = abs(shortest_angle_diff(self.heading, desired))
                 self.turn_elapsed = 0.0
                 self.turn_left_old_line = False
+                self.turn_skip_step_fwd = False
                 self.fsm_state = "TURNING_AT_JUNCTION"
             else:
                 self.fsm_state = "FOLLOW_LINE"
@@ -582,9 +584,9 @@ class AutonomousNavigator:
             self.turn_elapsed += dt
 
             if self.is_hardware:
-                # Phần cứng thật (xoay 2 cấp tốc độ: xoay êm 25% -> gần tới vạch giảm còn 20%/18% để khóa chính xác tâm line):
-                # 1) Nhích nhẹ 0.14s đưa tâm xe vào đúng ngã rẽ (trừ quay đầu 180° tại điểm cuối)
-                step_fwd_s = 0.14 if self.turn_angle_abs < 140.0 else 0.0
+                # Phần cứng thật (xoay 3 cấp tốc độ: 25% -> 21% -> 18% để khóa chính xác tâm line):
+                # 1) Nhích nhẹ 0.14s đưa tâm xe vào đúng ngã rẽ (bỏ qua nếu quay 180° hoặc vừa bắt góc L bằng hết vạch)
+                step_fwd_s = 0.0 if (self.turn_angle_abs >= 140.0 or self.turn_skip_step_fwd) else 0.14
                 pivot_t = self.turn_elapsed - step_fwd_s
                 min_pivot_s = 0.45 if self.turn_angle_abs < 140.0 else 1.05
                 max_pivot_s = 1.60 if self.turn_angle_abs < 140.0 else 2.80
@@ -703,24 +705,16 @@ class AutonomousNavigator:
                 self.all_black_ticks = 0
                 self.waiting_leave_junction = False  # Đã rời khỏi vạch (1-1-1) cũ -> sẵn sàng bắt ngã rẽ tiếp theo
 
-            # Riêng Ngã rẽ 2 (J_LEFT) là góc cua vuông 90° chữ L (không có nhánh đối diện), nên:
-            # - Khi đi từ Điểm phụ 2 lên cần RẼ PHẢI về đường chính -> mắt thấy (0,1,1) hoặc vừa vượt góc (0,0,0)
-            # - Khi đi từ Ngã rẽ 1 qua cần RẼ TRÁI vào Điểm phụ 2   -> mắt thấy (1,1,0) hoặc vừa vượt góc (0,0,0)
+            # Riêng Ngã rẽ 2 (J_LEFT) là góc cua vuông 90° chữ L (đường thẳng kết thúc hẳn tại góc cua):
+            # KHÔNG dùng (1,1,0)/(1,0,0)/(0,1,1)/(0,0,1) để kích hoạt vì dễ bị hiểu nhầm khi xe hơi lệch trên đường thẳng!
+            # Chỉ kích hoạt góc chữ L khi cả 3 mắt hết thấy vạch đen (0,0,0) liên tục 0.18s (9 chu kỳ) sau khi đã chạy ít nhất 1.2s.
             l_corner_hit = False
-            if self.is_hardware and goal_nid == "J_LEFT" and not is_final_goal and (now - self.segment_start_time) > 0.6:
-                next_nid_peek = self.path_nodes[self.path_idx + 1]
-                peek_turn = shortest_angle_diff(self.heading, edge_heading(goal_nid, next_nid_peek))
-                want_right = peek_turn > 25.0
-                want_left = peek_turn < -25.0
-                at_l_corner = (
-                    (want_right and ((C == 1 and R == 1) or (L == 0 and C == 0 and R == 1) or (L == 0 and C == 0 and R == 0)))
-                    or (want_left and ((L == 1 and C == 1) or (L == 1 and C == 0 and R == 0) or (L == 0 and C == 0 and R == 0)))
-                )
-                if at_l_corner:
+            if self.is_hardware and goal_nid == "J_LEFT" and not is_final_goal and (now - self.segment_start_time) > 1.2:
+                if (L, C, R) == (0, 0, 0):
                     self.corner_l_ticks += 1
                 else:
                     self.corner_l_ticks = 0
-                if self.corner_l_ticks >= 4 and (now - self.last_junction_time) > 1.0:
+                if self.corner_l_ticks >= 9 and (now - self.last_junction_time) > 1.2:
                     l_corner_hit = True
             else:
                 self.corner_l_ticks = 0
@@ -786,6 +780,7 @@ class AutonomousNavigator:
                     self.turn_angle_abs = abs(turn_diff)
                     self.turn_elapsed = 0.0
                     self.turn_left_old_line = False
+                    self.turn_skip_step_fwd = bool(l_corner_hit)
                     self.fsm_state = "TURNING_AT_JUNCTION"
                 else:
                     self._log(
@@ -964,6 +959,7 @@ class AutonomousNavigator:
                 self.turn_angle_abs = abs(diff_home)
                 self.turn_elapsed = 0.0
                 self.turn_left_old_line = False
+                self.turn_skip_step_fwd = False
                 self.fsm_state = "TURNING_AT_JUNCTION"
                 self._sync_state_locked(dl, dr, ls)
                 return
