@@ -429,11 +429,32 @@
     const oledSvg = document.getElementById("oled-face-svg");
     if (oledSvg) oledSvg.innerHTML = renderOledFacePaths(r.emotion);
 
-    // Cập nhật trang Điều hành
+    // Cập nhật trang Điều hành (2 cảm biến HC-SR04 Trái/Phải + Camera HUD)
     setText("ctrl-direction", r.direction || "Đứng yên");
-    setText("ctrl-location", r.current_location || "Sảnh Trung Tâm (Bàn A-11)");
+    setText("ctrl-location", r.current_location || "Điểm chính");
     setText("ctrl-obstacle", `${r.obstacle_status || "An toàn"} (${Number(r.obstacle_cm ?? 45).toFixed(0)} cm)`);
-    setText("map-live-speed", `${r.speed ?? 60}%`);
+    setText("map-live-speed", `${r.speed ?? 26}%`);
+    setText("cam-hud-loc", r.current_location || "Điểm chính");
+    setText("cam-hud-dir", `${r.direction || "Đứng yên"} • ${r.speed ?? 26}%`);
+
+    const updateSonarCard = (side, rawVal) => {
+      const val = Number(rawVal ?? 45);
+      const valEl = document.getElementById(`ops-us-${side}-val`);
+      const barEl = document.getElementById(`ops-us-${side}-bar`);
+      const stEl = document.getElementById(`ops-us-${side}-status`);
+      if (valEl) valEl.textContent = `${val.toFixed(0)} cm`;
+      if (barEl) {
+        const pct = Math.max(6, Math.min(100, (val / 100) * 100));
+        barEl.style.width = `${pct}%`;
+        barEl.style.background = val < 18 ? "#e11d48" : val < 30 ? "#f59e0b" : "#10b981";
+      }
+      if (stEl) {
+        stEl.className = `badge ${val < 18 ? "badge-red" : val < 30 ? "badge-amber" : "badge-teal"}`;
+        stEl.textContent = val < 18 ? "Rất gần" : val < 30 ? "Cảnh báo" : "Thoáng";
+      }
+    };
+    updateSonarCard("left", r.ultrasonic_left_cm ?? r.obstacle_cm ?? 45);
+    updateSonarCard("right", r.ultrasonic_right_cm ?? r.obstacle_cm ?? 45);
     // Tự động đồng bộ tiến trình đơn giao hàng khi đang mở trang Giao hàng
     if (state.route === "/don-hang") {
       loadDeliveryData();
@@ -1971,52 +1992,76 @@
       state.camRafId = null;
     }
 
+    const dlInit = Number(state.robot.ultrasonic_left_cm ?? state.robot.obstacle_cm ?? 45);
+    const drInit = Number(state.robot.ultrasonic_right_cm ?? state.robot.obstacle_cm ?? 45);
+
     root.innerHTML = `
       <div class="stack-lg">
-        <!-- HÀNG 1: MÀN HÌNH CAMERA CSI + BÀN LÁI MECANUM -->
-        <div class="grid-main-side">
-          <div class="card">
-            <div class="card-header">
-              <h2 class="card-title">${ICONS.camera}<span>Màn hình Camera CSI (OV5647 5MP)</span></h2>
-              <div style="display:flex;gap:8px;align-items:center">
-                <button type="button" class="btn btn-soft btn-sm ${state.camOverlayEnabled ? "active-toggle" : ""}" id="btn-toggle-cam-overlay">Lớp phủ OpenCV</button>
+        <!-- HÀNG 1: 2 CẢM BIẾN HC-SR04 HAI BÊN + CAMERA CSI Ở GIỮA -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">${ICONS.camera}<span>Camera CSI (Giữa) & 2x HC-SR04 Trái / Phải</span></h2>
+            <span class="badge badge-blue" id="ctrl-direction">${escapeHtml(state.robot.direction)}</span>
+          </div>
+
+          <div class="ops-cockpit-grid">
+            <!-- HC-SR04 TRÁI -->
+            <div class="ops-sonar-card">
+              <div class="ops-sonar-title">HC-SR04 Trái</div>
+              <div class="ops-sonar-val" id="ops-us-left-val">${dlInit.toFixed(0)} cm</div>
+              <div class="ops-sonar-meter">
+                <div class="ops-sonar-fill" id="ops-us-left-bar" style="width:${Math.max(6, Math.min(100, dlInit))}%"></div>
               </div>
+              <span class="badge badge-teal" id="ops-us-left-status">${dlInit < 18 ? "Rất gần" : dlInit < 30 ? "Cảnh báo" : "Thoáng"}</span>
+              <div class="ops-sonar-sub">90° Trái • GPIO 17/27</div>
             </div>
 
-            <div class="cam-viewport">
+            <!-- CAMERA CSI Ở GIỮA -->
+            <div class="cam-viewport ops-cockpit-cam">
               <img id="robot-cam-img" src="/api/camera/stream?t=${Date.now()}" alt="Camera CSI trực tiếp">
               <canvas id="robot-cam-canvas" width="960" height="540" class="hidden"></canvas>
               <div class="cam-top-bar">
                 <span class="cam-pill"><span class="cam-rec-dot"></span><span id="cam-live-badge">Camera CSI • Trực tiếp</span></span>
-                <span class="cam-pill" id="cam-hud-dist">Siêu âm: ${Number(state.robot.obstacle_cm ?? 45).toFixed(0)} cm</span>
               </div>
               <div class="cam-bottom-bar">
                 <span class="cam-pill" id="cam-hud-loc">${escapeHtml(state.robot.current_location)}</span>
                 <span class="cam-pill" id="cam-hud-dir">${escapeHtml(state.robot.direction)} • ${state.robot.speed}%</span>
               </div>
             </div>
+
+            <!-- HC-SR04 PHẢI -->
+            <div class="ops-sonar-card">
+              <div class="ops-sonar-title">HC-SR04 Phải</div>
+              <div class="ops-sonar-val" id="ops-us-right-val">${drInit.toFixed(0)} cm</div>
+              <div class="ops-sonar-meter">
+                <div class="ops-sonar-fill" id="ops-us-right-bar" style="width:${Math.max(6, Math.min(100, drInit))}%"></div>
+              </div>
+              <span class="badge badge-teal" id="ops-us-right-status">${drInit < 18 ? "Rất gần" : drInit < 30 ? "Cảnh báo" : "Thoáng"}</span>
+              <div class="ops-sonar-sub">90° Phải • GPIO 23/24</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HÀNG 2: BÀN LÁI ĐIỀU KHIỂN & ĐẶT VỊ TRÍ BAN ĐẦU -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">${ICONS.gamepad}<span>Bàn lái điều khiển 4WD & Vị trí robot</span></h2>
           </div>
 
-          <!-- BÀN LÁI MECANUM -->
-          <div class="card">
-            <div class="card-header">
-              <h2 class="card-title">${ICONS.gamepad}<span>Điều khiển Mecanum 8 hướng</span></h2>
-              <span class="badge badge-blue" id="ctrl-direction">${escapeHtml(state.robot.direction)}</span>
-            </div>
-
+          <div class="grid-2" style="align-items:center">
             <div class="dpad-grid">
               <button type="button" class="dpad-btn" data-drive="turn_left">${ICONS.rotateLeft}<span>Xoay trái</span></button>
               <button type="button" class="dpad-btn" data-drive="forward">${ICONS.arrowUp}<span>Tiến (W)</span></button>
               <button type="button" class="dpad-btn" data-drive="turn_right">${ICONS.rotateRight}<span>Xoay phải</span></button>
-              <button type="button" class="dpad-btn" data-drive="strafe_left">${ICONS.arrowLeft}<span>Dạt trái</span></button>
+              <button type="button" class="dpad-btn" data-drive="strafe_left">${ICONS.arrowLeft}<span>Rẽ trái</span></button>
               <button type="button" class="dpad-btn dpad-stop" data-drive="stop">${ICONS.stop}<span>Dừng</span></button>
-              <button type="button" class="dpad-btn" data-drive="strafe_right">${ICONS.arrowRight}<span>Dạt phải</span></button>
+              <button type="button" class="dpad-btn" data-drive="strafe_right">${ICONS.arrowRight}<span>Rẽ phải</span></button>
               <div></div>
               <button type="button" class="dpad-btn" data-drive="backward">${ICONS.arrowDown}<span>Lùi (S)</span></button>
               <div></div>
             </div>
 
-            <div style="margin-top:18px;display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;flex-direction:column;gap:12px">
               <div class="field">
                 <label for="speed-slider">Tốc độ động cơ: <strong id="speed-value">${state.robot.speed}%</strong></label>
                 <input type="range" id="speed-slider" min="20" max="100" step="5" value="${state.robot.speed}">
@@ -2041,11 +2086,6 @@
         </div>
       </div>
     `;
-
-    document.getElementById("btn-toggle-cam-overlay").addEventListener("click", (e) => {
-      state.camOverlayEnabled = !state.camOverlayEnabled;
-      e.currentTarget.classList.toggle("active-toggle", state.camOverlayEnabled);
-    });
 
     // Luồng Camera CSI thật (/api/camera/stream); nếu chạy trên PC không có cam mới tự fallback sang mô phỏng canvas
     const camImg = document.getElementById("robot-cam-img");
