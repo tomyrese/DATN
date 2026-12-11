@@ -25,10 +25,10 @@ from luma.oled.device import sh1106
 # ==================== 1. CẤU HÌNH MODEL AI NHẸ NHẤT (TFLite INT8) ====================
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(BASE_DIR, "models")
-MODEL_PATH = os.path.join(MODEL_DIR, "efficientdet_lite0.tflite")
+MODEL_PATH = os.path.join(MODEL_DIR, "efficientdet_lite0_rpi.tflite")
 MODEL_URL = (
-    "https://storage.googleapis.com/mediapipe-models/object_detector/"
-    "efficientdet_lite0/int8/1/efficientdet_lite0.tflite"
+    "https://storage.googleapis.com/download.tensorflow.org/models/tflite/"
+    "task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite"
 )
 
 # Hỗ trợ cả COCO 90-class (43/44) lẫn 80-class (39)
