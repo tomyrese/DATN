@@ -1,11 +1,10 @@
 """
-Script tách riêng chỉ để test Camera + AI TFLite EfficientDet-Lite0 INT8 nhận diện chai nước.
+Script tách riêng chỉ để test Camera + AI TFLite EfficientDet-Lite0 INT8 nhận diện CHAI NƯỚC.
 Không dùng GPIO, không động cơ, không siêu âm, không OLED.
 
 Tính năng:
   - Hỗ trợ tự động Camera CSI (picamera2) và Webcam USB (OpenCV).
-  - Khung XANH LÁ: nhận đúng chai nước (kèm ID, độ tin cậy, tỉ lệ chiều cao h, vị trí cx).
-  - Khung VÀNG   : vật thể khác (để kiểm tra model có nhận nhầm ID không).
+  - Chỉ nhận diện và vẽ khung XANH LÁ cho chai nước (ID 43), bỏ qua toàn bộ vật thể khác.
   - 2 vạch dọc xanh dương: vùng hành lang trước mũi xe (22% -> 78%).
   - Hoạt động được cả khi có màn hình (GUI) lẫn chạy qua SSH (in log trực tiếp trên terminal).
   - Phím tắt trên cửa sổ Camera:
@@ -29,8 +28,8 @@ MODEL_URL = (
     "task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite"
 )
 
-CONF_THRESH = 0.25          # Hạ thấp để dễ quan sát model đang bắt được gì
-BOTTLE_IDS = {39, 43, 44}   # Hỗ trợ COCO 80-class (39) và COCO 90-class (43/44)
+CONF_THRESH = 0.35          # Ngưỡng tin cậy nhận diện chai nước
+BOTTLE_IDS = {43}           # Đúng ID 'bottle' của model EfficientDet-Lite0 RPi (COCO 90-class, 0-indexed)
 CENTER_MIN_X = 0.22         # Vùng hành lang trước mũi xe
 CENTER_MAX_X = 0.78
 TRIGGER_H_RATIO = 0.24      # Ngưỡng chiều cao chai để báo "DU GAN"
@@ -193,6 +192,9 @@ def main():
                     if sc < CONF_THRESH:
                         continue
                     cid = int(round(float(classes[i])))
+                    if cid not in BOTTLE_IDS:
+                        continue
+
                     ymin, xmin, ymax, xmax = np.clip(boxes[i], 0.0, 1.0)
                     cx = float((xmin + xmax) * 0.5)
                     bh = float(ymax - ymin)
@@ -200,25 +202,16 @@ def main():
                     x1, y1 = int(xmin * w), int(ymin * h)
                     x2, y2 = int(xmax * w), int(ymax * h)
 
-                    is_bottle = cid in BOTTLE_IDS
                     in_zone = CENTER_MIN_X <= cx <= CENTER_MAX_X
                     near_enough = bh >= TRIGGER_H_RATIO
 
-                    if is_bottle:
-                        color = (0, 255, 0) if (in_zone and near_enough) else (0, 200, 100)
-                        state = "NE!" if (in_zone and near_enough) else ("ZONE" if in_zone else "OUT")
-                        tag = f"BOTTLE({cid}) {sc:.2f} h={bh:.2f} {state}"
-                    else:
-                        color = (0, 220, 255)
-                        tag = f"ID:{cid} {sc:.2f}"
+                    color = (0, 255, 0) if (in_zone and near_enough) else (0, 200, 100)
+                    state = "NE!" if (in_zone and near_enough) else ("ZONE" if in_zone else "OUT")
+                    tag = f"BOTTLE {sc:.2f} h={bh:.2f} {state}"
 
                     found_log.append(tag)
                     cv2.rectangle(bgr, (x1, y1), (x2, y2), color, 2)
                     cv2.putText(bgr, tag, (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
-
-                if not found_log and len(scores) > 0:
-                    top_i = int(np.argmax(scores))
-                    found_log.append(f"top(ID:{int(round(float(classes[top_i])))}={float(scores[top_i]):.2f})")
 
             now = time.monotonic()
             fps = 1.0 / max(0.001, now - prev_t)
@@ -236,7 +229,7 @@ def main():
 
             if (now - last_log) >= 0.4:
                 print(
-                    f"FPS:{fps:4.1f} | Phat hien: {', '.join(found_log[:4]) if found_log else 'KHONG THAY'}          ",
+                    f"FPS:{fps:4.1f} | Chai nuoc: {', '.join(found_log[:3]) if found_log else 'KHONG THAY'}          ",
                     end="\r",
                 )
                 last_log = now
