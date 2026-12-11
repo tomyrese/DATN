@@ -603,6 +603,13 @@ class AutonomousNavigator:
                         and (exact_center or (C == 1 and pivot_t >= min_pivot_s + 0.20))
                     )
                     if caught_new_line or pivot_t >= max_pivot_s:
+                        # Bù siêu nhẹ 25ms ở tốc độ 18% (~2-3 độ) rồi phanh cứng đúng tâm line
+                        if caught_new_line:
+                            if diff < 0:
+                                self._drive_motors("spin_left", 18, dt)
+                            else:
+                                self._drive_motors("spin_right", 18, dt)
+                            time.sleep(0.025)
                         self.heading = self.turn_target_heading
                         self.line_ref_heading = self.turn_target_heading
                         self.waiting_leave_junction = False
