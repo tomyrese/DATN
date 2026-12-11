@@ -138,10 +138,10 @@ class AutonomousNavigator:
       - Cập nhật trực tiếp robot_state cho WebSocket/HTTP Polling thời gian thực
     """
 
-    # Quy đổi: 1 pixel bản đồ ~ 2.0 cm thực tế (chạy chậm, mượt để dễ quan sát bám line & rẽ góc cua)
+    # Quy đổi: 1 pixel bản đồ ~ 2.0 cm thực tế (chạy thật chậm, êm để quan sát rõ từng bước bám line & rẽ)
     PX_PER_CM = 0.50
-    MAX_SPEED_PX_S = 38.0
-    TURN_RATE_DEG_S = 55.0
+    MAX_SPEED_PX_S = 22.0
+    TURN_RATE_DEG_S = 35.0
 
     # Ngưỡng siêu âm né vật cản (cm)
     AVOID_TRIGGER_CM = 28.0
@@ -191,7 +191,7 @@ class AutonomousNavigator:
         self.x = float(robot_state.get("map_x", 1000.0))
         self.y = float(robot_state.get("map_y", 220.0))
         self.heading = float(robot_state.get("heading", 270.0))
-        self.speed = int(robot_state.get("speed", 35))
+        self.speed = int(robot_state.get("speed", 26))
 
         # Bộ nhớ né vật cản & tính toán quay lại line
         self.avoid_side = 1          # +1: né sang Phải (+deg), -1: né sang Trái (-deg)
@@ -468,7 +468,7 @@ class AutonomousNavigator:
     # ĐIỀU KHIỂN ĐỘNG CƠ + CẬP NHẬT ODOMETRY THỜI GIAN THỰC
     # ------------------------------------------------------------------
     def _drive_motors(self, cmd, speed, dt):
-        spd = max(18, min(100, int(speed)))
+        spd = max(15, min(100, int(speed)))
         step_px = (spd / 100.0) * self.MAX_SPEED_PX_S * dt
         rot_deg = (spd / 100.0) * self.TURN_RATE_DEG_S * dt
 
@@ -548,7 +548,7 @@ class AutonomousNavigator:
         L, C, R = ls["left"], ls["center"], ls["right"]
         min_d = min(dl, dr)
         speed = int(self.robot_state.get("speed", self.speed))
-        self.speed = max(20, min(100, speed))
+        self.speed = max(15, min(100, speed))
 
         # Xác định nút mục tiêu hiện tại trên lộ trình
         if not self.path_nodes or self.path_idx >= len(self.path_nodes):
@@ -570,9 +570,9 @@ class AutonomousNavigator:
                 self.fsm_state = "FOLLOW_LINE"
                 self._drive_motors("forward", self.speed * 0.7, dt)
             elif diff < 0:
-                self._drive_motors("spin_left", 45, dt)
+                self._drive_motors("spin_left", 30, dt)
             else:
-                self._drive_motors("spin_right", 45, dt)
+                self._drive_motors("spin_right", 30, dt)
 
         # ==============================================================
         # TRẠNG THÁI 2: BÁM VẠCH LINE 3 KÊNH + QUÉT VẬT CẢN + NGÃ RẼ
@@ -740,9 +740,9 @@ class AutonomousNavigator:
                     self.avoid_phase_dist = 0.0
                     self.fsm_state = "AVOID_PASS_SIDE"
                 elif diff < 0:
-                    self._drive_motors("spin_left", 45, dt)
+                    self._drive_motors("spin_left", 30, dt)
                 else:
-                    self._drive_motors("spin_right", 45, dt)
+                    self._drive_motors("spin_right", 30, dt)
 
         # ==============================================================
         # TRẠNG THÁI 3B: NÉ VẬT CẢN - VÒNG QUA BÊN HÔNG VẬT CẢN
@@ -756,9 +756,9 @@ class AutonomousNavigator:
             elif self.avoid_phase_dist < 40.0 and abs(shortest_angle_diff(self.heading, self.line_ref_heading)) > 6.5:
                 diff = shortest_angle_diff(self.heading, self.line_ref_heading)
                 if diff < 0:
-                    self._drive_motors("spin_left", 45, dt)
+                    self._drive_motors("spin_left", 30, dt)
                 else:
-                    self._drive_motors("spin_right", 45, dt)
+                    self._drive_motors("spin_right", 30, dt)
             # Giai đoạn 3: tiến song song vượt qua thân vật cản (~34px, tự mở rộng nếu siêu âm vẫn thấy vật cản)
             elif self.avoid_phase_dist < 74.0 or min_d < self.AVOID_TRIGGER_CM:
                 if self.avoid_phase_dist < 40.0:
@@ -793,9 +793,9 @@ class AutonomousNavigator:
                 self.rejoin_timer = 0.0
                 self.fsm_state = "REJOIN_SEARCH"
             elif diff < 0:
-                self._drive_motors("spin_left", 45, dt)
+                self._drive_motors("spin_left", 30, dt)
             else:
-                self._drive_motors("spin_right", 45, dt)
+                self._drive_motors("spin_right", 30, dt)
 
         # ==============================================================
         # TRẠNG THÁI 3D: TIẾN CHẬM DÒ TÌM & BẮT LẠI VẠCH LINE
@@ -827,9 +827,9 @@ class AutonomousNavigator:
                 self.heading = self.line_ref_heading
                 self.fsm_state = "FOLLOW_LINE"
             elif diff < 0:
-                self._drive_motors("spin_left", 45, dt)
+                self._drive_motors("spin_left", 30, dt)
             else:
-                self._drive_motors("spin_right", 45, dt)
+                self._drive_motors("spin_right", 30, dt)
 
         self._sync_state_locked(dl, dr, ls)
 

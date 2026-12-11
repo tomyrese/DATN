@@ -73,7 +73,7 @@ robot_state = {
     "name": "Bé Robi",
     "status_text": "Đang sẵn sàng phục vụ",
     "direction": "Đứng yên",
-    "speed": 35,
+    "speed": 26,
     "battery_percent": 88,
     "battery_voltage": 11.85,
     "emotion": "happy",          # happy, laughing, waving, thinking, talking, love
@@ -971,6 +971,33 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
+def shutdown_all():
+    """Dừng toàn bộ bộ điều hướng, phanh & ngắt động cơ, giải phóng GPIO khi bấm Ctrl+C."""
+    if navigator:
+        try:
+            navigator._stop_event.set()
+            navigator.stop_navigation(emergency=True)
+        except Exception:
+            pass
+    if robot_hw:
+        for fn in ("brake", "stop", "disable", "cleanup"):
+            try:
+                method = getattr(robot_hw, fn, None)
+                if callable(method):
+                    method()
+            except Exception:
+                pass
+    for dev in (sonar_hw, line_hw):
+        if dev is not None:
+            for fn in ("cleanup", "close"):
+                try:
+                    method = getattr(dev, fn, None)
+                    if callable(method):
+                        method()
+                except Exception:
+                    pass
+
+
 def run_server(port=8080):
     server_address = ("", port)
     httpd = ThreadedHTTPServer(server_address, RobiServerHandler)
@@ -978,12 +1005,19 @@ def run_server(port=8080):
     print("✨ MÁY CHỦ BÉ ROBI - ROBOT PHỤC VỤ THÔNG MINH MEGAMALL")
     print(f"🌐 Truy cập ngay tại: http://localhost:{port}")
     print(f"📱 Các đường dẫn: /home, /nhan-hang, /map, /chat, /dieu-hanh, /cai-dat")
+    print("🛑 Nhấn Ctrl+C để dừng toàn bộ máy chủ, bộ điều hướng và 4 động cơ.")
     print("=" * 65)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\nĐang tắt máy chủ...")
-        httpd.server_close()
+        print("\n[DỪNG] Đã nhận Ctrl+C -> Đang dừng toàn bộ động cơ, điều hướng và máy chủ...")
+    finally:
+        shutdown_all()
+        try:
+            httpd.server_close()
+        except Exception:
+            pass
+        print("[OK] Đã dừng toàn bộ động cơ, giải phóng GPIO và tắt máy chủ an toàn.")
 
 
 if __name__ == "__main__":
