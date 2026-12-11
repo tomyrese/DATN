@@ -286,7 +286,8 @@ class AutonomousNavigator:
             self.path_nodes = path
             self.path_idx = 0
             self.patrol_mode = patrol
-            self.face_home_after = bool(face_home_after and target_node == "MAIN")
+            # Hễ đích là Điểm chính (MAIN) -> sau khi về tới nơi luôn tự quay 180° đứng hướng 270° sẵn sàng đi tiếp
+            self.face_home_after = bool((target_node == "MAIN") and not patrol)
             self.post_arrival_turn = False
             self.enabled = True
             self.all_black_ticks = 0
@@ -625,7 +626,7 @@ class AutonomousNavigator:
                             self.post_arrival_turn = False
                             self.face_home_after = False
                             self.enabled = False
-                            self.fsm_state = "IDLE"
+                            self.fsm_state = "ARRIVED"
                             self._log("VỊ TRÍ BAN ĐẦU", "Bé Robi đã quay 180° đứng đúng vị trí Điểm chính, sẵn sàng cho đơn mới!", "SUCCESS")
                         else:
                             self.fsm_state = "FOLLOW_LINE"
@@ -658,7 +659,7 @@ class AutonomousNavigator:
                         self.post_arrival_turn = False
                         self.face_home_after = False
                         self.enabled = False
-                        self.fsm_state = "IDLE"
+                        self.fsm_state = "ARRIVED"
                         self._stop_motors(brake=True)
                         self._log("VỊ TRÍ BAN ĐẦU", "Bé Robi đã quay 180° đứng đúng vị trí Điểm chính, sẵn sàng cho đơn mới!", "SUCCESS")
                     else:
@@ -965,7 +966,7 @@ class AutonomousNavigator:
                 return
             self.face_home_after = False
             self.enabled = False
-            self.fsm_state = "IDLE"
+            self.fsm_state = "ARRIVED"
             self._sync_state_locked(dl, dr, ls)
             return
 
