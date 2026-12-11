@@ -832,17 +832,118 @@ html, body {
 .alert-success { background: var(--teal-soft); color: #115e59; border: 1px solid #99f6e4; }
 .alert-info { background: var(--primary-soft); color: #1d4ed8; border: 1px solid #bfdbfe; }
 
-/* ===== GOOGLE MAPS INDOOR VIEWPORT ===== */
+/* ===== CLEAN STACKED MAP VIEWPORT (ZERO OVERLAP ON PHONE & DESKTOP) ===== */
+.map-page-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.map-status-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.map-status-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .gmap-shell {
   position: relative;
   width: 100%;
-  height: calc(100vh - 134px);
-  min-height: 540px;
-  border-radius: 22px;
+  height: min(56vh, 460px);
+  min-height: 290px;
+  border-radius: 18px;
   overflow: hidden;
-  background: #e5e9ef;
+  background: #eaeef4;
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.map-dock-panel {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.map-station-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.map-station-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 11px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+
+.map-station-btn small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.map-station-btn:hover,
+.map-station-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.map-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.map-action-row .btn {
+  flex: 1;
+  min-width: 90px;
+}
+
+@media (max-width: 640px) {
+  .gmap-shell {
+    height: 44vh;
+    min-height: 240px;
+  }
+  .map-station-btn {
+    padding: 10px 4px;
+    font-size: 12px;
+  }
+  .map-station-btn small {
+    display: none;
+  }
 }
 
 #mall-map-canvas {

@@ -1156,19 +1156,14 @@
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    const minScale = Math.max(rect.width / WORLD_W, rect.height / WORLD_H);
+    // Dùng Math.min (CONTAIN) để toàn bộ bản đồ 3 điểm luôn hiện đầy đủ trên cả điện thoại dọc lẫn PC!
+    const minScale = Math.min(rect.width / WORLD_W, rect.height / WORLD_H);
     const maxScale = minScale * 2.4;
     state.mapCam.targetScale = Math.max(minScale, Math.min(maxScale, state.mapCam.targetScale));
 
     const s = state.mapCam.targetScale;
     const mapW = WORLD_W * s;
     const mapH = WORLD_H * s;
-    const pad = 16;
-
-    const minTx = Math.min(pad, rect.width - mapW - pad);
-    const maxTx = Math.max(pad, rect.width - mapW - pad);
-    const minTy = Math.min(pad, rect.height - mapH - pad);
-    const maxTy = Math.max(pad, rect.height - mapH - pad);
 
     if (mapW > rect.width) {
       state.mapCam.targetTx = Math.max(rect.width - mapW, Math.min(0, state.mapCam.targetTx));
@@ -1186,7 +1181,7 @@
   function fitMapCamera(canvas) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const scale = Math.max(rect.width / WORLD_W, rect.height / WORLD_H);
+    const scale = Math.min(rect.width / WORLD_W, rect.height / WORLD_H);
     const tx = (rect.width - WORLD_W * scale) / 2;
     const ty = (rect.height - WORLD_H * scale) / 2;
     state.mapCam.scale = state.mapCam.targetScale = scale;
@@ -1198,11 +1193,11 @@
     state.mapCam.ty = state.mapCam.targetTy;
   }
 
-  function focusCameraOnWorldPoint(wx, wy, zoomMultiplier = 1.2) {
+  function focusCameraOnWorldPoint(wx, wy, zoomMultiplier = 1.15) {
     const canvas = document.getElementById("mall-map-canvas");
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const minScale = Math.max(rect.width / WORLD_W, rect.height / WORLD_H);
+    const minScale = Math.min(rect.width / WORLD_W, rect.height / WORLD_H);
     const nextScale = Math.max(minScale, Math.min(minScale * 2.4, minScale * zoomMultiplier));
     state.mapCam.targetScale = nextScale;
     state.mapCam.targetTx = rect.width / 2 - wx * nextScale;
@@ -1228,63 +1223,58 @@
     }
 
     root.innerHTML = `
-      <div class="gmap-shell" id="gmap-shell">
-        <canvas id="mall-map-canvas"></canvas>
-
-        <!-- THANH TÌM KIẾM & LỌC DANH MỤC NỔI KIỂU GOOGLE MAPS -->
-        <div class="gmap-top-overlay">
-          <div class="gmap-search-wrap">
-            <div class="gmap-search-box">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="gmap-search-input" placeholder="Tìm Điểm chính, Điểm phụ 1, Điểm phụ 2..." value="${escapeHtml(state.mapSearchQuery)}" autocomplete="off">
-            </div>
-            <div class="gmap-search-results hidden" id="gmap-search-results"></div>
-          </div>
-
-          <div class="gmap-chips">
-            <button type="button" class="gmap-chip ${state.mapCategory === "all" ? "active" : ""}" data-cat="all">Tất cả (3 điểm)</button>
-            <button type="button" class="gmap-chip ${state.mapCategory === "main" ? "active" : ""}" data-cat="main">Điểm chính</button>
-            <button type="button" class="gmap-chip ${state.mapCategory === "sub" ? "active" : ""}" data-cat="sub">2 Điểm phụ</button>
-          </div>
-        </div>
-
-        <!-- THẺ ĐỊA ĐIỂM & TRẠNG THÁI LIVE (GÓC DƯỚI TRÁI) -->
-        <div class="gmap-bottom-left">
-          <div id="gmap-place-sheet"></div>
-
-          ${isStaff() ? `
-            <div class="gmap-staff-bar">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-map-home">${ICONS.home}<span>Về Điểm chính</span></button>
-              <button type="button" class="btn btn-outline btn-sm" style="background:#fff" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra</span></button>
-              <button type="button" class="btn btn-outline btn-sm" style="background:#fff" id="btn-map-stop">${ICONS.stop}<span>Dừng</span></button>
-              <button type="button" class="btn btn-outline btn-sm" style="background:#fff" id="btn-map-clear-obs">${ICONS.trash}<span>Xóa vật cản</span></button>
-            </div>
-          ` : ""}
-
-          <div class="gmap-live-pill">
+      <div class="map-page-layout">
+        <!-- 1. THANH TRẠNG THÁI GỌN PHÍA TRÊN (KHÔNG CHE BẢN ĐỒ) -->
+        <div class="map-status-strip">
+          <div class="map-status-left">
             <span class="status-dot online" style="width:8px;height:8px;box-shadow:none"></span>
             <span id="home-location">${escapeHtml(state.robot.current_location)}</span>
             <span style="color:var(--ink-muted)">•</span>
             <span id="home-direction" style="color:var(--primary)">${escapeHtml(state.robot.direction)}</span>
-            <span style="color:var(--ink-muted)">•</span>
-            <span id="map-live-dist">${Number(state.robot.obstacle_cm ?? 45).toFixed(0)} cm</span>
+          </div>
+          <span id="map-live-dist" class="badge badge-gray">${Number(state.robot.obstacle_cm ?? 45).toFixed(0)} cm</span>
+        </div>
+
+        <!-- 2. KHUNG BẢN ĐỒ SẠCH 100% (CHỈ CÓ 2 NÚT ZOOM GÓC PHẢI) -->
+        <div class="gmap-shell" id="gmap-shell">
+          <canvas id="mall-map-canvas"></canvas>
+          <div class="gmap-controls" style="top:12px;bottom:auto;right:12px">
+            <button type="button" class="gmap-fab" id="btn-recenter-robot" title="Căn giữa bản đồ" style="width:36px;height:36px">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+            </button>
+            <div class="gmap-zoom-group">
+              <button type="button" class="gmap-zoom-btn" id="btn-zoom-in" title="Phóng to" style="width:36px;height:32px">+</button>
+              <button type="button" class="gmap-zoom-btn" id="btn-zoom-out" title="Thu nhỏ" style="width:36px;height:32px">−</button>
+            </div>
           </div>
         </div>
 
-        <!-- NÚT ZOOM, ĐỊNH VỊ ROBOT & ĐẶT VẬT CẢN (GÓC DƯỚI PHẢI) -->
-        <div class="gmap-controls">
-          ${isStaff() ? `
-            <button type="button" class="gmap-fab ${state.obstaclePlaceMode ? "active-mode" : ""}" id="btn-toggle-obs-mode" title="Chạm bản đồ để đặt vật cản thử nghiệm">
-              ${ICONS.alert}
+        <!-- 3. BẢNG ĐIỀU KHIỂN DƯỚI BẢN ĐỒ (RÕ RÀNG, DỄ BẤM TRÊN ĐIỆN THOẠI) -->
+        <div class="map-dock-panel">
+          <div style="font-size:12.5px;font-weight:700;color:var(--ink-secondary)">Chọn điểm để điều robot tự động di chuyển:</div>
+          <div class="map-station-grid">
+            <button type="button" class="map-station-btn" data-direct-go="Điểm chính">
+              <span>Điểm chính</span>
+              <small>Trạm gốc</small>
             </button>
-          ` : ""}
-          <button type="button" class="gmap-fab" id="btn-recenter-robot" title="Định vị về Bé Robi">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
-          </button>
-          <div class="gmap-zoom-group">
-            <button type="button" class="gmap-zoom-btn" id="btn-zoom-in" title="Phóng to">+</button>
-            <button type="button" class="gmap-zoom-btn" id="btn-zoom-out" title="Thu nhỏ">−</button>
+            <button type="button" class="map-station-btn" data-direct-go="Điểm phụ 1">
+              <span>Điểm phụ 1</span>
+              <small>Ngã rẽ 1</small>
+            </button>
+            <button type="button" class="map-station-btn" data-direct-go="Điểm phụ 2">
+              <span>Điểm phụ 2</span>
+              <small>Ngã rẽ 2</small>
+            </button>
           </div>
+
+          ${isStaff() ? `
+            <div class="map-action-row">
+              <button type="button" class="btn btn-danger btn-sm" id="btn-map-stop">${ICONS.stop}<span>Dừng ngay</span></button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra</span></button>
+              <button type="button" class="btn btn-outline btn-sm ${state.obstaclePlaceMode ? "active-mode" : ""}" id="btn-toggle-obs-mode">${ICONS.alert}<span>Đặt vật cản</span></button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-map-clear-obs">${ICONS.trash}<span>Xóa vật cản</span></button>
+            </div>
+          ` : ""}
         </div>
       </div>
     `;
@@ -1299,62 +1289,32 @@
     state.renderPose.heading = Number(state.robot.heading ?? 270);
     state.mapCam.initialized = false;
     fitMapCamera(canvas);
-    renderPlaceSheet();
     startMapAnimationLoop();
 
-    // Tìm kiếm cửa hàng
-    const searchInput = document.getElementById("gmap-search-input");
-    const searchResults = document.getElementById("gmap-search-results");
-
-    const updateSearchDropdown = () => {
-      const q = searchInput.value.trim().toLowerCase();
-      state.mapSearchQuery = searchInput.value;
-      if (!q) {
-        searchResults.classList.add("hidden");
-        return;
-      }
-      const matches = MALL_PLACES.filter(p =>
-        p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)
-      );
-      if (!matches.length) {
-        searchResults.innerHTML = `<div style="padding:10px 12px;font-size:13px;color:var(--ink-muted)">Không tìm thấy cửa hàng phù hợp.</div>`;
-      } else {
-        searchResults.innerHTML = matches.map(p => `
-          <button type="button" class="gmap-search-item" data-pick-place="${p.id}">
-            <div>
-              <div style="font-weight:700;font-size:13.5px;color:var(--ink)">${escapeHtml(p.name)}</div>
-              <div style="font-size:12px;color:var(--ink-muted)">${escapeHtml(p.sub)}</div>
-            </div>
-            <span class="badge badge-blue">Chỉ đường</span>
-          </button>
-        `).join("");
-      }
-      searchResults.classList.remove("hidden");
-      searchResults.querySelectorAll("[data-pick-place]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          selectPlaceOnMap(btn.dataset.pickPlace);
-          searchResults.classList.add("hidden");
-        });
-      });
-    };
-
-    searchInput.addEventListener("input", updateSearchDropdown);
-    searchInput.addEventListener("focus", updateSearchDropdown);
-
-    // Lọc danh mục
-    root.querySelectorAll("[data-cat]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        state.mapCategory = btn.dataset.cat;
-        root.querySelectorAll("[data-cat]").forEach(b => b.classList.toggle("active", b.dataset.cat === state.mapCategory));
+    // Điều robot trực tiếp khi bấm 1 trong 3 nút điểm trạm
+    root.querySelectorAll("[data-direct-go]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const targetName = btn.dataset.directGo;
+        root.querySelectorAll("[data-direct-go]").forEach(b => b.classList.toggle("active", b === btn));
+        try {
+          const res = await apiRequest("/api/nav/start", {
+            method: "POST",
+            body: JSON.stringify({ target: targetName })
+          });
+          if (Array.isArray(res.path)) state.navPath = res.path;
+          showToast(`Robot đang di chuyển đến ${targetName}.`, "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
       });
     });
 
-    // Zoom & Recenter (có khóa rìa chống hở khoảng trống)
+    // Zoom & Căn giữa bản đồ
     const zoomBy = (factor) => {
       const rect = canvas.getBoundingClientRect();
       const cx = rect.width / 2;
       const cy = rect.height / 2;
-      const minScale = Math.max(rect.width / WORLD_W, rect.height / WORLD_H);
+      const minScale = Math.min(rect.width / WORLD_W, rect.height / WORLD_H);
       const next = Math.max(minScale, Math.min(minScale * 2.4, state.mapCam.targetScale * factor));
       const ratio = next / state.mapCam.targetScale;
       state.mapCam.targetTx = cx - (cx - state.mapCam.targetTx) * ratio;
@@ -1365,11 +1325,9 @@
 
     document.getElementById("btn-zoom-in").addEventListener("click", () => zoomBy(1.25));
     document.getElementById("btn-zoom-out").addEventListener("click", () => zoomBy(0.8));
-    document.getElementById("btn-recenter-robot").addEventListener("click", () => {
-      focusCameraOnWorldPoint(state.renderPose.x, state.renderPose.y, 1.15);
-    });
+    document.getElementById("btn-recenter-robot").addEventListener("click", () => fitMapCamera(canvas));
 
-    // Pan + Zoom + Click chọn cửa hàng
+    // Pan + Chạm trực tiếp điểm trên bản đồ để điều robot tới đó
     let dragging = false;
     let moved = false;
     let startX = 0, startY = 0, origTx = 0, origTy = 0;
@@ -1383,7 +1341,6 @@
       origTy = state.mapCam.targetTy;
       canvas.setPointerCapture(e.pointerId);
       canvas.classList.add("dragging");
-      searchResults.classList.add("hidden");
     });
 
     canvas.addEventListener("pointermove", (e) => {
@@ -1420,11 +1377,16 @@
 
       const hit = MALL_PLACES.find(p => pt.x >= p.x && pt.x <= p.x + p.w && pt.y >= p.y && pt.y <= p.y + p.h);
       if (hit) {
-        selectPlaceOnMap(hit.id);
-      } else {
-        state.selectedPlaceId = null;
-        state.previewPath = [];
-        renderPlaceSheet();
+        try {
+          const res = await apiRequest("/api/nav/start", {
+            method: "POST",
+            body: JSON.stringify({ target: hit.name })
+          });
+          if (Array.isArray(res.path)) state.navPath = res.path;
+          showToast(`Robot đang di chuyển đến ${hit.name}.`, "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
       }
     });
 
@@ -1434,20 +1396,10 @@
     }, { passive: false });
 
     if (isStaff()) {
-      document.getElementById("btn-map-home").addEventListener("click", async () => {
-        try {
-          const res = await apiRequest("/api/nav/start", { method: "POST", body: JSON.stringify({ target: "Điểm chính" }) });
-          if (Array.isArray(res.path)) state.navPath = res.path;
-          showToast("Bé Robi đang tự hành quay về Điểm chính.", "success");
-        } catch (err) {
-          showToast(err.message, "error");
-        }
-      });
-
       document.getElementById("btn-map-patrol").addEventListener("click", async () => {
         try {
           await apiRequest("/api/nav/start", { method: "POST", body: JSON.stringify({ patrol: true }) });
-          showToast("Bé Robi đang bắt đầu tuần tra toàn bộ Tầng 1.", "success");
+          showToast("Robot đang tuần tra qua 3 điểm.", "success");
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -1457,7 +1409,7 @@
         try {
           await apiRequest("/api/nav/stop", { method: "POST", body: JSON.stringify({}) });
           state.navPath = [];
-          showToast("Đã dừng chế độ tự hành.", "info");
+          showToast("Đã dừng robot.", "info");
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -1468,7 +1420,7 @@
         e.currentTarget.classList.toggle("active-mode", state.obstaclePlaceMode);
         canvas.classList.toggle("placing-obs", state.obstaclePlaceMode);
         showToast(
-          state.obstaclePlaceMode ? "Chạm vào lối đi để đặt vật cản thử nghiệm." : "Đã tắt chế độ đặt vật cản.",
+          state.obstaclePlaceMode ? "Chạm vào vạch line để đặt vật cản thử nghiệm." : "Đã tắt chế độ đặt vật cản.",
           "info"
         );
       });
@@ -1477,7 +1429,7 @@
         try {
           await apiRequest("/api/nav/obstacle", { method: "POST", body: JSON.stringify({ action: "clear" }) });
           state.obstacles = [];
-          showToast("Đã xóa toàn bộ vật cản trên bản đồ.", "success");
+          showToast("Đã xóa toàn bộ vật cản.", "success");
         } catch (err) {
           showToast(err.message, "error");
         }
