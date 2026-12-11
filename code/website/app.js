@@ -139,6 +139,9 @@
     },
     activeMissionsCount: 0,
     missions: [],
+    notifications: [],
+    unreadNotifs: 0,
+    seenNotifIds: new Set(),
     mapGraph: { nodes: {}, edges: [], stores: {} },
     obstacles: [],
     navPath: [],
@@ -256,7 +259,7 @@
     if (state.user) {
       const fullName = state.user.fullName || state.user.username;
       userNameEl.textContent = fullName;
-      userRoleEl.textContent = ROLE_LABELS[role] || "Nhân viên";
+      userRoleEl.textContent = state.user.station ? `Trạm: ${state.user.station}` : (ROLE_LABELS[role] || "Nhân viên");
       const initials = fullName.split(" ").filter(Boolean).slice(-2).map(w => w[0].toUpperCase()).join("") || "NV";
       avatarEl.textContent = initials;
       btnLogin.classList.add("hidden");
@@ -398,6 +401,9 @@
       document.getElementById("top-location").textContent = state.robot.current_location || "Tầng 1";
 
       updateLiveElements();
+      if (isStaff()) {
+        pollNotifications();
+      }
     } catch (_) {
       state.connected = false;
       document.getElementById("conn-dot").className = "status-dot offline";
@@ -595,79 +601,155 @@
     });
   }
 
-  // --- VIEW 2: GIAO HÀNG NỘI BỘ GIỮA CÁC CỬA HÀNG (AUTO WORKFLOW 4 BƯỚC) ---
+  let lastNotifSig = "";
+
+  async function pollNotifications() {
+    try {
+      const data = await apiRequest("/api/notifications", { method: "GET" });
+      const list = data.notifications || [];
+      state.notifications = list;
+      state.unreadNotifs = data.unread_count || 0;
+
+      // Hiện Toast ngay khi có thông báo MỚI chưa đọc cho tài khoản đang đăng nhập
+      const isInitial = state.seenNotifIds.size === 0;
+      list.forEach(n => {
+        if (!state.seenNotifIds.has(n.id)) {
+          state.seenNotifIds.add(n.id);
+          if (!isInitial && !n.read) {
+            showToast(`${n.title} — ${n.message}`, n.level === "success" ? "success" : n.level === "warning" ? "warning" : "info");
+          }
+        }
+      });
+
+      renderNotificationBox();
+    } catch (_) {}
+  }
+
+  function renderNotificationBox() {
+    const host = document.getElementById("station-notif-box");
+    if (!host) return;
+    const list = state.notifications || [];
+    const sig = JSON.stringify(list.slice(0, 4).map(n => [n.id, n.read]));
+    if (sig === lastNotifSig) return;
+    lastNotifSig = sig;
+
+    if (!list.length) {
+      host.innerHTML = "";
+      return;
+    }
+
+    const unreadBadge = state.unreadNotifs > 0
+      ? `<span class="badge badge-amber">${state.unreadNotifs} mới</span>`
+      : `<span class="badge badge-gray">Đã đọc</span>`;
+
+    host.innerHTML = `
+      <div class="notif-banner">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:var(--ink)">
+            <span>Thông báo ${state.user && state.user.station ? `— ${escapeHtml(state.user.station)}` : "hệ thống"}</span>
+            ${unreadBadge}
+          </div>
+          ${state.unreadNotifs > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="btn-mark-notif-read" style="background:#fff">Đánh dấu đã đọc</button>` : ""}
+        </div>
+        ${list.slice(0, 3).map(n => `
+          <div class="notif-item ${n.read ? "" : "unread"}">
+            <div>
+              <div style="font-weight:700;color:var(--ink)">${escapeHtml(n.title)}</div>
+              <div style="color:var(--ink-secondary)">${escapeHtml(n.message)}</div>
+            </div>
+            <span style="font-size:11.5px;color:var(--ink-muted);white-space:nowrap">${escapeHtml(n.time || "")}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    const btnRead = document.getElementById("btn-mark-notif-read");
+    if (btnRead) {
+      btnRead.addEventListener("click", async () => {
+        try {
+          await apiRequest("/api/notifications/read", { method: "POST", body: JSON.stringify({}) });
+          state.unreadNotifs = 0;
+          lastNotifSig = "";
+          await pollNotifications();
+        } catch (_) {}
+      });
+    }
+  }
+
+  // --- VIEW 2: GIAO BƯU PHẨM ĐƠN GIẢN HÓA (FLOW 4 BƯỚC + THÔNG BÁO THEO ĐIỂM TRẠM) ---
   async function renderDeliveryView(root) {
+    lastNotifSig = "";
+    lastDeliveryRenderSig = "";
+    const userStation = (state.user && state.user.station) ? state.user.station : "";
+    const defaultPickup = STORE_OPTIONS.includes(userStation) ? userStation : "Điểm chính";
+    const defaultDropoff = STORE_OPTIONS.find(s => s !== defaultPickup) || "Điểm phụ 1";
+
     const storeOptionsHtml = (selected) => STORE_OPTIONS.map(s =>
       `<option value="${s}" ${s === selected ? "selected" : ""}>${s}</option>`
     ).join("");
 
     root.innerHTML = `
       <div class="stack-lg">
+        <!-- THÔNG BÁO CHO TÀI KHOẢN ĐIỂM TRẠM -->
+        <div id="station-notif-box"></div>
+
         <div class="grid-2">
-          <!-- TẠO ĐƠN GIAO BƯU PHẨM -->
+          <!-- TẠO ĐƠN NHANH (TỐI GIẢN) -->
           <div class="card">
             <div class="card-header">
-              <h2 class="card-title">${ICONS.plus}<span>Tạo đơn giao bưu phẩm</span></h2>
+              <h2 class="card-title">${ICONS.plus}<span>Tạo đơn giao nhanh</span></h2>
+              ${userStation ? `<span class="badge badge-blue">${escapeHtml(userStation)}</span>` : ""}
             </div>
-            <p class="muted-text" style="margin-bottom:14px">
-              Nhân viên lên đơn → robot tự dò line theo bản đồ đến điểm lấy → nhân viên để bưu phẩm lên robot và bấm xác nhận → robot di chuyển tiếp đến điểm giao.
-            </p>
             <div id="mission-form-alert" class="alert-box hidden"></div>
             <form id="create-mission-form" class="form-stack">
-              <div class="grid-2" style="gap:12px">
+              <div class="grid-2" style="gap:10px">
                 <div class="field">
-                  <label for="m-store">Điểm lấy bưu phẩm</label>
-                  <select id="m-store">${storeOptionsHtml("Điểm chính")}</select>
+                  <label for="m-store">Điểm lấy</label>
+                  <select id="m-store">${storeOptionsHtml(defaultPickup)}</select>
                 </div>
                 <div class="field">
-                  <label for="m-dest">Điểm giao bưu phẩm</label>
-                  <select id="m-dest">${storeOptionsHtml("Điểm phụ 1")}</select>
+                  <label for="m-dest">Điểm giao</label>
+                  <select id="m-dest">${storeOptionsHtml(defaultDropoff)}</select>
                 </div>
               </div>
               <div class="field">
-                <label for="m-item">Nội dung bưu phẩm</label>
-                <input type="text" id="m-item" placeholder="Ví dụ: Hồ sơ chuyển phát, kiện hàng nhỏ..." required>
+                <label for="m-item">Bưu phẩm</label>
+                <input type="text" id="m-item" placeholder="VD: Hồ sơ, bưu kiện nhỏ..." required>
               </div>
-              <div class="field">
-                <label for="m-customer">Nhân viên nhận / Ghi chú</label>
-                <input type="text" id="m-customer" placeholder="Ví dụ: Nhân viên Điểm phụ 1">
-              </div>
-              <button type="submit" class="btn btn-primary btn-full">${ICONS.send}<span>Lên đơn & gọi robot đến điểm lấy</span></button>
+              <button type="submit" class="btn btn-primary btn-full">${ICONS.send}<span>Gọi robot đến điểm lấy</span></button>
             </form>
           </div>
 
-          <!-- TIẾN TRÌNH ĐƠN ĐANG XỬ LÝ -->
+          <!-- ĐƠN ĐANG CHẠY & NÚT XÁC NHẬN THEO TỪNG BƯỚC -->
           <div class="card">
             <div class="card-header">
-              <h2 class="card-title">${ICONS.package}<span>Tiến trình giao bưu phẩm hiện tại</span></h2>
+              <h2 class="card-title">${ICONS.package}<span>Đơn đang thực hiện</span></h2>
               <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-delivery">Làm mới</button>
             </div>
             <div id="pickup-feedback" class="alert-box hidden"></div>
             <div id="pickup-list" class="stack-md">
-              <p class="muted-text">Đang tải đơn đang xử lý...</p>
+              <p class="muted-text">Đang tải...</p>
             </div>
           </div>
         </div>
 
-        <!-- LỊCH SỬ ĐƠN GIAO BƯU PHẨM -->
+        <!-- LỊCH SỬ GỌN NHẸ -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">${ICONS.list}<span>Lịch sử giao bưu phẩm</span></h2>
+            <h2 class="card-title">${ICONS.list}<span>Lịch sử đơn hàng</span></h2>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Mã đơn</th>
-                  <th>Điểm lấy</th>
-                  <th>Điểm giao</th>
+                  <th>Tuyến giao</th>
                   <th>Bưu phẩm</th>
-                  <th>Nhân viên nhận</th>
                   <th>Trạng thái</th>
                 </tr>
               </thead>
               <tbody id="missions-tbody">
-                <tr><td colspan="6" class="muted-text">Đang tải danh sách đơn hàng...</td></tr>
+                <tr><td colspan="4" class="muted-text">Đang tải...</td></tr>
               </tbody>
             </table>
           </div>
@@ -675,14 +757,18 @@
       </div>
     `;
 
-    document.getElementById("btn-refresh-delivery").addEventListener("click", loadDeliveryData);
+    document.getElementById("btn-refresh-delivery").addEventListener("click", () => {
+      loadDeliveryData(true);
+      pollNotifications();
+    });
+
     document.getElementById("create-mission-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const alertEl = document.getElementById("mission-form-alert");
       const store = document.getElementById("m-store").value;
       const destination = document.getElementById("m-dest").value;
       if (store === destination) {
-        showInlineAlert(alertEl, "Cửa hàng lấy hàng và cửa hàng nhận hàng không được trùng nhau.", "error");
+        showInlineAlert(alertEl, "Điểm lấy và điểm giao không được trùng nhau.", "error");
         return;
       }
       try {
@@ -690,26 +776,25 @@
           store,
           destination,
           item: document.getElementById("m-item").value.trim(),
-          receiver: document.getElementById("m-customer").value.trim()
+          receiver: `Nhân viên ${destination}`
         };
         const res = await apiRequest("/api/missions/create", {
           method: "POST",
           body: JSON.stringify(payload)
         });
         document.getElementById("m-item").value = "";
-        document.getElementById("m-customer").value = "";
-        showInlineAlert(alertEl, res.message || `Đã tạo đơn! Bé Robi đang đi đến ${store}.`, "success");
-        showToast(res.message || "Đã tạo đơn và điều robot đến điểm lấy hàng.", "success");
-        await loadDeliveryData();
+        showInlineAlert(alertEl, res.message || `Đã gọi robot đến ${store}.`, "success");
+        showToast(res.message || "Đã tạo đơn giao bưu phẩm.", "success");
+        await loadDeliveryData(true);
+        await pollNotifications();
         refreshTelemetry();
       } catch (err) {
         showInlineAlert(alertEl, err.message, "error");
       }
     });
 
-    await loadDeliveryData(true);
+    await Promise.all([loadDeliveryData(true), pollNotifications()]);
 
-    // Event delegation 1 lần duy nhất để bấm ăn ngay lập tức (không bị mất click khi poll)
     const listEl = document.getElementById("pickup-list");
     const fbEl = document.getElementById("pickup-feedback");
     listEl.addEventListener("click", async (e) => {
@@ -729,9 +814,10 @@
             method: "POST",
             body: JSON.stringify({ missionId: mid })
           });
-          showInlineAlert(fbEl, res.message || "Robot đang di chuyển đến cửa hàng nhận!", "success");
-          showToast(res.message || "Bé Robi bắt đầu di chuyển đến cửa hàng nhận.", "success");
+          showInlineAlert(fbEl, res.message || "Robot đang đi giao!", "success");
+          showToast(res.message || "Robot bắt đầu đi giao.", "success");
           await loadDeliveryData(true);
+          await pollNotifications();
           refreshTelemetry();
         } catch (err) {
           loadedBtn.disabled = false;
@@ -751,9 +837,10 @@
             method: "POST",
             body: JSON.stringify({ missionId: mid })
           });
-          showInlineAlert(fbEl, res.message || "Đơn hàng đã hoàn tất!", "success");
-          showToast(res.message || "Đã xác nhận hoàn tất đơn hàng.", "success");
+          showInlineAlert(fbEl, res.message || "Đã hoàn thành đơn!", "success");
+          showToast(res.message || "Hoàn thành đơn! Robot đang về Điểm chính.", "success");
           await loadDeliveryData(true);
+          await pollNotifications();
           refreshTelemetry();
         } catch (err) {
           completeBtn.disabled = false;
@@ -765,16 +852,16 @@
   }
 
   function renderWorkflowStepper(step) {
-    const labels = ["1. Đến điểm lấy", "2. Để bưu phẩm", "3. Đang đi giao", "4. Hoàn tất"];
+    const labels = ["1. Đến lấy", "2. Đặt hàng", "3. Đi giao", "4. Nhận hàng"];
     return `
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0">
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:4px 0">
         ${labels.map((lb, idx) => {
           const num = idx + 1;
           const done = step > num;
           const cur = step === num;
           const bg = done ? "var(--teal-soft)" : cur ? "var(--primary-soft)" : "#edf2f7";
           const fg = done ? "var(--teal)" : cur ? "var(--primary)" : "var(--ink-muted)";
-          return `<div style="padding:5px 6px;border-radius:8px;background:${bg};color:${fg};font-size:11px;font-weight:700;text-align:center">${lb}</div>`;
+          return `<div style="padding:5px 4px;border-radius:8px;background:${bg};color:${fg};font-size:11px;font-weight:700;text-align:center">${lb}</div>`;
         }).join("")}
       </div>
     `;
@@ -785,14 +872,14 @@
   async function loadDeliveryData(force = false) {
     const listEl = document.getElementById("pickup-list");
     const tbody = document.getElementById("missions-tbody");
+    const userStation = (state.user && state.user.station) ? state.user.station : "";
 
     try {
       const data = await apiRequest("/api/missions", { method: "GET" });
       state.missions = data.missions || [];
       const active = state.missions.filter(m => m.status !== "COMPLETED");
 
-      // Cập nhật vị trí robot live tại chỗ mà KHÔNG vẽ lại nút bấm nếu trạng thái đơn chưa đổi
-      const sig = JSON.stringify(state.missions.map(m => [m.id, m.status]));
+      const sig = JSON.stringify([userStation, state.missions.map(m => [m.id, m.status])]);
       if (!force && sig === lastDeliveryRenderSig) {
         document.querySelectorAll(".delivery-live-loc").forEach(el => {
           el.textContent = `${state.robot.current_location} (${state.robot.direction})`;
@@ -804,41 +891,50 @@
       if (listEl) {
         if (!active.length) {
           listEl.innerHTML = `
-            <div style="text-align:center;padding:28px 16px;background:var(--surface-alt);border-radius:14px">
-              <div style="display:inline-flex;width:44px;height:44px;border-radius:14px;background:var(--teal-soft);color:var(--teal);align-items:center;justify-content:center;margin-bottom:10px">${ICONS.check}</div>
-              <div style="font-weight:700;margin-bottom:4px">Tất cả đơn nội bộ đã hoàn tất</div>
-              <div class="muted-text">Tạo đơn mới bên trái để Bé Robi bắt đầu di chuyển tới cửa hàng lấy hàng.</div>
+            <div style="text-align:center;padding:22px 14px;background:var(--surface-alt);border-radius:14px">
+              <div style="font-weight:700;margin-bottom:4px">Không có đơn đang chạy</div>
+              <div class="muted-text" style="font-size:13px">Tạo đơn mới để gọi robot đến lấy bưu phẩm.</div>
             </div>
           `;
         } else {
           listEl.innerHTML = active.map(m => {
             const st = MISSION_STATUS_VI[m.status] || { label: "Đang xử lý", cls: "badge-blue", step: 1 };
+            const canConfirmPickup = !userStation || userStation === m.store;
+            const canConfirmDropoff = !userStation || userStation === m.destination;
+
             let actionBtn = "";
             if (m.status === "GOING_TO_PICKUP" || m.status === "PENDING") {
-              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang đi theo line đến ${escapeHtml(m.store)}...</button>`;
+              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang đến ${escapeHtml(m.store)}...</button>`;
             } else if (m.status === "AT_PICKUP") {
-              actionBtn = `<button type="button" class="btn btn-primary btn-sm" style="flex:1" data-loaded-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Đã để bưu phẩm — Xác nhận đi giao</span></button>`;
+              if (canConfirmPickup) {
+                actionBtn = `<button type="button" class="btn btn-sm btn-action-glow" style="flex:1" data-loaded-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Xác nhận đã đặt hàng → Đi giao</span></button>`;
+              } else {
+                actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Chờ ${escapeHtml(m.store)} đặt hàng & xác nhận...</button>`;
+              }
             } else if (m.status === "GOING_TO_DROPOFF" || m.status === "EN_ROUTE") {
-              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang di chuyển đến ${escapeHtml(m.destination)}...</button>`;
+              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang giao đến ${escapeHtml(m.destination)}...</button>`;
             } else {
-              actionBtn = `<button type="button" class="btn btn-primary btn-sm" style="flex:1;background:var(--teal)" data-complete-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Đã nhận bưu phẩm — Hoàn tất đơn</span></button>`;
+              if (canConfirmDropoff) {
+                actionBtn = `<button type="button" class="btn btn-sm btn-action-glow-teal" style="flex:1" data-complete-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Xác nhận đã nhận hàng → Hoàn thành</span></button>`;
+              } else {
+                actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Chờ ${escapeHtml(m.destination)} xác nhận nhận hàng...</button>`;
+              }
             }
 
             return `
-              <div style="padding:15px 16px;border-radius:16px;background:var(--surface-alt);border:1px solid var(--border);display:flex;flex-direction:column;gap:10px">
+              <div style="padding:14px 15px;border-radius:14px;background:var(--surface-alt);border:1px solid var(--border);display:flex;flex-direction:column;gap:8px">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                  <strong style="font-size:14.5px;color:var(--ink)">${escapeHtml(m.store)} → ${escapeHtml(m.destination)}</strong>
                   <span class="badge ${st.cls}">${st.label}</span>
-                  <span style="font-size:12px;color:var(--ink-muted);font-weight:700">${escapeHtml(m.id)}</span>
                 </div>
-                <div>
-                  <div style="font-weight:700;font-size:15px;color:var(--ink)">${escapeHtml(m.item)}</div>
-                  <div style="font-size:13px;color:var(--ink-secondary)">Lấy tại <strong>${escapeHtml(m.store)}</strong> → Giao đến <strong>${escapeHtml(m.destination)}</strong></div>
-                  <div style="font-size:12px;color:var(--ink-muted);margin-top:3px">Vị trí hiện tại của robot: <strong class="delivery-live-loc">${escapeHtml(state.robot.current_location)} (${escapeHtml(state.robot.direction)})</strong></div>
+                <div style="font-size:13px;color:var(--ink-secondary)">
+                  <strong>${escapeHtml(m.id)}</strong> • ${escapeHtml(m.item)}
                 </div>
+                <div style="font-size:12px;color:var(--ink-muted)">Robot: <strong class="delivery-live-loc">${escapeHtml(state.robot.current_location)} (${escapeHtml(state.robot.direction)})</strong></div>
                 ${renderWorkflowStepper(st.step)}
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px">
                   ${actionBtn}
-                  <button type="button" class="btn btn-soft btn-sm" data-view-map="1">${ICONS.map}<span>Theo dõi trên Bản đồ</span></button>
+                  <button type="button" class="btn btn-soft btn-sm" data-view-map="1">${ICONS.map}<span>Bản đồ</span></button>
                 </div>
               </div>
             `;
@@ -848,17 +944,15 @@
 
       if (tbody) {
         if (!state.missions.length) {
-          tbody.innerHTML = `<tr><td colspan="6" class="muted-text">Chưa có đơn giao hàng nội bộ nào.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="4" class="muted-text">Chưa có đơn hàng nào.</td></tr>`;
         } else {
-          tbody.innerHTML = state.missions.map(m => {
+          tbody.innerHTML = state.missions.slice(0, 15).map(m => {
             const st = MISSION_STATUS_VI[m.status] || { label: "Đang xử lý", cls: "badge-gray" };
             return `
               <tr>
                 <td><strong>${escapeHtml(m.id)}</strong></td>
-                <td>${escapeHtml(m.store)}</td>
-                <td>${escapeHtml(m.destination)}</td>
+                <td>${escapeHtml(m.store)} → ${escapeHtml(m.destination)}</td>
                 <td>${escapeHtml(m.item)}</td>
-                <td>${escapeHtml(m.customer || "Nhân viên cửa hàng")}</td>
                 <td><span class="badge ${st.cls}">${st.label}</span></td>
               </tr>
             `;
@@ -867,7 +961,7 @@
       }
     } catch (err) {
       if (listEl) listEl.innerHTML = `<div class="alert-box alert-error">${ICONS.alert}<span>${escapeHtml(err.message)}</span></div>`;
-      if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="muted-text">${escapeHtml(err.message)}</td></tr>`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="4" class="muted-text">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 

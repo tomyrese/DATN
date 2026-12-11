@@ -1587,3 +1587,56 @@ tr:last-child td { border-bottom: none; }
   .mobile-nav-btn svg { width: 20px; height: 20px; }
   .mobile-nav-btn.active { color: var(--primary); }
 }
+
+
+/* ==================== DELIVERY FLOW GLOW BUTTONS & NOTIFICATIONS ==================== */
+@keyframes pulseActionGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45); }
+  50% { box-shadow: 0 0 0 10px rgba(37, 99, 235, 0); }
+}
+
+@keyframes pulseTealGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.45); }
+  50% { box-shadow: 0 0 0 10px rgba(13, 148, 136, 0); }
+}
+
+.btn-action-glow {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  animation: pulseActionGlow 1.6s infinite;
+}
+
+.btn-action-glow-teal {
+  background: linear-gradient(135deg, #0d9488, #0f766e) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  animation: pulseTealGlow 1.6s infinite;
+}
+
+.notif-banner {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border-left: 3px solid #2563eb;
+  font-size: 13px;
+}
+
+.notif-item.unread {
+  background: #fffbeb;
+  border-left-color: #d97706;
+}

@@ -31,6 +31,26 @@ MISSIONS_FILE = os.path.join(DATA_DIR, "missions.json")
 AI_CONFIG_FILE = os.path.join(DATA_DIR, "ai_config.json")
 LOGS_FILE = os.path.join(DATA_DIR, "logs.json")
 SESSIONS_FILE = os.path.join(DATA_DIR, "sessions.json")
+NOTIFICATIONS_FILE = os.path.join(DATA_DIR, "notifications.json")
+
+def add_station_notification(target_station, mission_id, title, message, level="INFO"):
+    """Tạo thông báo thời gian thực cho tài khoản thuộc điểm trạm liên quan (Điểm chính / Điểm phụ 1 / Điểm phụ 2)."""
+    try:
+        items = load_json(NOTIFICATIONS_FILE, [])
+        now_str = datetime.datetime.now().strftime("%H:%M:%S")
+        items.insert(0, {
+            "id": f"NTF-{int(time.time()*1000)%10000000:07d}-{secrets.token_hex(2)}",
+            "station": target_station,
+            "missionId": mission_id,
+            "title": title,
+            "message": message,
+            "level": level,
+            "time": now_str,
+            "readBy": []
+        })
+        save_json(NOTIFICATIONS_FILE, items[:60])
+    except Exception:
+        pass
 
 def add_system_log(category, message, level="INFO"):
     try:
@@ -124,10 +144,24 @@ def sync_mission_workflow_with_navigator():
             m["status"] = "AT_PICKUP"
             changed = True
             add_system_log("GIAO HÀNG", f"Robot đã đến điểm lấy '{m.get('store')}' cho đơn #{m.get('id')}. Chờ nhân viên để bưu phẩm và bấm xác nhận.", "INFO")
+            add_station_notification(
+                m.get("store", ""),
+                m.get("id", ""),
+                f"Robot đã đến {m.get('store')}!",
+                f"Đơn {m.get('id')} ({m.get('item')}): Vui lòng đặt bưu phẩm lên robot và bấm nút Xác nhận đã đặt.",
+                "warning",
+            )
         elif st == "GOING_TO_DROPOFF" and nav_state == "ARRIVED" and nav_target.lower() == str(m.get("destination", "")).lower():
             m["status"] = "AT_DROPOFF"
             changed = True
             add_system_log("GIAO HÀNG", f"Robot đã đến điểm giao '{m.get('destination')}' cho đơn #{m.get('id')}. Chờ nhân viên nhận bưu phẩm.", "SUCCESS")
+            add_station_notification(
+                m.get("destination", ""),
+                m.get("id", ""),
+                f"Robot đã giao hàng đến {m.get('destination')}!",
+                f"Đơn {m.get('id')} ({m.get('item')}) từ {m.get('store')}: Vui lòng lấy bưu phẩm và bấm Xác nhận đã nhận.",
+                "success",
+            )
 
     if changed:
         save_json(MISSIONS_FILE, missions)
@@ -462,6 +496,31 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             self._send_json({"logs": logs})
             return
 
+        elif path == "/api/notifications":
+            sync_mission_workflow_with_navigator()
+            user = self._get_auth_user()
+            if not user:
+                self._send_json({"notifications": [], "unread_count": 0})
+                return
+            user_station = str(user.get("station", "")).strip()
+            username = str(user.get("username", ""))
+            all_ntfs = load_json(NOTIFICATIONS_FILE, [])
+            if user_station:
+                visible = [n for n in all_ntfs if n.get("station") == user_station]
+            else:
+                visible = all_ntfs
+            unread = 0
+            out = []
+            for n in visible[:20]:
+                is_read = username in (n.get("readBy") or [])
+                if not is_read:
+                    unread += 1
+                item = dict(n)
+                item["read"] = is_read
+                out.append(item)
+            self._send_json({"notifications": out, "unread_count": unread})
+            return
+
         elif path == "/api/ai/config":
             user = self._get_auth_user()
             config = load_json(AI_CONFIG_FILE, {})
@@ -496,6 +555,7 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                     "id": matched.get("id"),
                     "username": matched.get("username"),
                     "role": matched.get("role"),
+                    "station": matched.get("station", ""),
                     "fullName": matched.get("fullName"),
                     "token": token
                 }
@@ -569,7 +629,7 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
         elif path == "/api/missions/loaded":
             user = self._get_auth_user()
             if not user or user.get("role") not in ["admin", "manager"]:
-                self._send_json({"error": "Chỉ Điều phối viên hoặc Quản trị viên mới có quyền xác nhận đặt hàng."}, 403)
+                self._send_json({"error": "Chỉ nhân viên điểm trạm hoặc Quản trị viên mới có quyền xác nhận đặt hàng."}, 403)
                 return
 
             sync_mission_workflow_with_navigator()
@@ -578,6 +638,10 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             matched = next((m for m in missions if m.get("id") == mission_id), None)
             if not matched:
                 self._send_json({"error": "Không tìm thấy đơn hàng cần xác nhận."}, 404)
+                return
+            user_station = str(user.get("station", "")).strip()
+            if user_station and user_station != matched.get("store"):
+                self._send_json({"error": f"Chỉ tài khoản {matched.get('store')} mới được bấm xác nhận đã đặt bưu phẩm cho đơn này."}, 403)
                 return
             if matched.get("status") == "GOING_TO_PICKUP":
                 self._send_json({"error": f"Bé Robi vẫn đang trên đường đến {matched.get('store')}. Vui lòng đợi robot đến nơi rồi mới đặt hàng."}, 400)
@@ -600,6 +664,13 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
 
             robot_state["emotion"] = "happy"
             add_system_log("GIAO HÀNG", f"Nhân viên đã để bưu phẩm đơn #{matched['id']} và xác nhận. Robot bắt đầu chạy tới '{dest_store}'.", "INFO")
+            add_station_notification(
+                dest_store,
+                matched["id"],
+                f"Robot đang giao đơn {matched['id']} đến bạn",
+                f"Nhân viên {matched.get('store')} đã đặt '{matched.get('item')}' lên robot. Robot đang di chuyển đến {dest_store}.",
+                "info",
+            )
             self._send_json({
                 "status": "success",
                 "success": True,
@@ -609,8 +680,9 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             })
             return
 
-        # 4B. Nhân viên cửa hàng nhận xác nhận đã lấy đồ -> Chỉ cho phép khi robot ĐÃ ĐẾN cửa hàng nhận (AT_DROPOFF)
+        # 4B. Nhân viên điểm nhận xác nhận đã lấy đồ -> Chỉ cho phép khi robot ĐÃ ĐẾN điểm giao (AT_DROPOFF)
         elif path in ["/api/missions/complete", "/api/missions/confirm", "/api/missions/unlock"]:
+            user = self._get_auth_user()
             sync_mission_workflow_with_navigator()
             mission_id = str(body.get("missionId", "")).strip()
             missions = load_json(MISSIONS_FILE, [])
@@ -619,6 +691,11 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
 
             if not matched:
                 self._send_json({"error": "Hiện không có đơn hàng nào đang chờ hoàn tất trên robot.", "success": False}, 404)
+                return
+
+            user_station = str(user.get("station", "")).strip() if user else ""
+            if user_station and user_station != matched.get("destination"):
+                self._send_json({"error": f"Chỉ tài khoản {matched.get('destination')} mới được xác nhận đã nhận bưu phẩm cho đơn này.", "success": False}, 403)
                 return
 
             if matched.get("status") != "AT_DROPOFF":
@@ -636,6 +713,13 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
 
             robot_state["emotion"] = "laughing"
             add_system_log("GIAO HÀNG", f"Đã nhận bưu phẩm đơn #{matched.get('id')} tại '{matched.get('destination')}'. Robot tự động quay đầu về lại Điểm chính.", "SUCCESS")
+            add_station_notification(
+                matched.get("store", ""),
+                matched.get("id", ""),
+                f"Đơn {matched.get('id')} đã giao thành công!",
+                f"Nhân viên {matched.get('destination')} đã xác nhận nhận '{matched.get('item')}'. Robot đang tự động quay về Điểm chính.",
+                "success",
+            )
 
             self._send_json({
                 "status": "success",
@@ -646,6 +730,24 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                 "item": matched.get("item"),
                 "path": return_path
             })
+            return
+
+        elif path == "/api/notifications/read":
+            user = self._get_auth_user()
+            if not user:
+                self._send_json({"status": "ok"})
+                return
+            username = str(user.get("username", ""))
+            user_station = str(user.get("station", "")).strip()
+            all_ntfs = load_json(NOTIFICATIONS_FILE, [])
+            for n in all_ntfs:
+                if not user_station or n.get("station") == user_station:
+                    rb = n.get("readBy") or []
+                    if username not in rb:
+                        rb.append(username)
+                        n["readBy"] = rb
+            save_json(NOTIFICATIONS_FILE, all_ntfs)
+            self._send_json({"status": "ok", "unread_count": 0})
             return
 
         # 5. Tạo đơn giao hàng nội bộ giữa các cửa hàng -> Robot tự động chạy tới cửa hàng lấy hàng
@@ -687,14 +789,38 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             if navigator:
                 nav_res = navigator.start_navigation(store, patrol=False)
                 nav_path = nav_res.get("path", [])
+            sync_mission_workflow_with_navigator()
+            # Đọc lại trạng thái mới nhất (nếu robot đang đứng sẵn ở điểm lấy sẽ chuyển ngay AT_PICKUP)
+            missions_latest = load_json(MISSIONS_FILE, [])
+            cur_m = next((m for m in missions_latest if m.get("id") == new_m["id"]), new_m)
 
-            add_system_log("GIAO HÀNG", f"Tạo đơn nội bộ #{new_m['id']}: {store} → {destination} ({item}). Robot đang tới điểm lấy hàng.", "INFO")
+            add_system_log("GIAO HÀNG", f"Tạo đơn #{new_m['id']}: {store} → {destination} ({item}).", "INFO")
+            if cur_m.get("status") != "AT_PICKUP":
+                add_station_notification(
+                    store,
+                    new_m["id"],
+                    f"Đơn mới {new_m['id']}: Robot đang đến {store}",
+                    f"Chuẩn bị bưu phẩm '{item}' để gửi sang {destination}.",
+                    "info",
+                )
+            add_station_notification(
+                destination,
+                new_m["id"],
+                f"Sắp có đơn {new_m['id']} từ {store}",
+                f"Bưu phẩm '{item}' chuẩn bị được robot giao đến {destination}.",
+                "info",
+            )
 
+            msg_txt = (
+                f"Robot đang ở sẵn {store}! Vui lòng đặt bưu phẩm lên robot và bấm xác nhận đi giao."
+                if cur_m.get("status") == "AT_PICKUP"
+                else f"Đã tạo đơn #{new_m['id']}! Robot đang đi đến {store} để lấy hàng."
+            )
             self._send_json({
                 "status": "success",
                 "success": True,
-                "message": f"Đã tạo đơn #{new_m['id']}! Bé Robi đang tự động di chuyển đến {store} để lấy hàng.",
-                "mission": new_m,
+                "message": msg_txt,
+                "mission": cur_m,
                 "path": nav_path
             })
             return
