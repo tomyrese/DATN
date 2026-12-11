@@ -586,8 +586,8 @@ class AutonomousNavigator:
                 # 1) Nhích nhẹ 0.14s đưa tâm xe vào đúng ngã rẽ (trừ quay đầu 180° tại điểm cuối)
                 step_fwd_s = 0.14 if self.turn_angle_abs < 140.0 else 0.0
                 pivot_t = self.turn_elapsed - step_fwd_s
-                min_pivot_s = 0.55 if self.turn_angle_abs < 140.0 else 1.25
-                max_pivot_s = 2.00 if self.turn_angle_abs < 140.0 else 3.40
+                min_pivot_s = 0.45 if self.turn_angle_abs < 140.0 else 1.05
+                max_pivot_s = 1.60 if self.turn_angle_abs < 140.0 else 2.80
 
                 if pivot_t < 0.0:
                     self._drive_motors("forward", self.speed, dt)
@@ -595,21 +595,14 @@ class AutonomousNavigator:
                     if C == 0:
                         self.turn_left_old_line = True
 
-                    # Khóa chính xác tâm line (0, 1, 0) trước; nếu quá min_pivot_s + 0.30s thì chấp nhận C == 1
+                    # Khóa chính xác tâm line (0, 1, 0) trước; nếu quá min_pivot_s + 0.20s thì chấp nhận C == 1
                     exact_center = (L == 0 and C == 1 and R == 0)
                     caught_new_line = (
                         pivot_t >= min_pivot_s
                         and self.turn_left_old_line
-                        and (exact_center or (C == 1 and pivot_t >= min_pivot_s + 0.30))
+                        and (exact_center or (C == 1 and pivot_t >= min_pivot_s + 0.20))
                     )
                     if caught_new_line or pivot_t >= max_pivot_s:
-                        # Bù nhẹ 0.06s cuối để mũi xe xoay dứt khoát hết góc (tránh dừng non ở mép vạch)
-                        if caught_new_line:
-                            if diff < 0:
-                                self._drive_motors("spin_left", 22, dt)
-                            else:
-                                self._drive_motors("spin_right", 22, dt)
-                            time.sleep(0.06)
                         self.heading = self.turn_target_heading
                         self.line_ref_heading = self.turn_target_heading
                         self.waiting_leave_junction = False
@@ -633,14 +626,14 @@ class AutonomousNavigator:
                                 "SUCCESS",
                             )
                     else:
-                        # 3 cấp tốc độ đủ mô-men cho 4WD không bị ì/thiếu góc: 28% -> 24% -> 22%
+                        # Giảm tốc độ xoay theo 3 mức để khóa line cực chuẩn, không bị lố đà
                         leading_eye_hit = (diff < 0 and L == 1) or (diff > 0 and R == 1)
                         if pivot_t >= min_pivot_s and leading_eye_hit:
-                            spin_spd = 22
+                            spin_spd = 18  # Mắt mép vừa chạm vạch mới -> rà cực chậm để mắt giữa C bắt chính xác
                         elif pivot_t >= min_pivot_s:
-                            spin_spd = 24
+                            spin_spd = 21  # Đang dò vạch mới -> xoay chậm
                         else:
-                            spin_spd = 28
+                            spin_spd = 25  # Giai đoạn xoay ban đầu êm hơn (giảm từ 32 -> 25)
 
                         if diff < 0:
                             self._drive_motors("spin_left", spin_spd, dt)
