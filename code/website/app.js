@@ -894,11 +894,11 @@
       color: "#1a73e8",
       fill: "#eaf2ff",
       x: 920,
-      y: 120,
+      y: 112,
       w: 205,
-      h: 196,
+      h: 212,
       labelX: 1022,
-      labelY: 220
+      labelY: 274
     },
     {
       id: "SUB_1",
@@ -1160,7 +1160,8 @@
 
           ${isStaff() ? `
             <div class="gmap-staff-bar">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra</span></button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-map-home">${ICONS.home}<span>Về Điểm chính</span></button>
+              <button type="button" class="btn btn-outline btn-sm" style="background:#fff" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra</span></button>
               <button type="button" class="btn btn-outline btn-sm" style="background:#fff" id="btn-map-stop">${ICONS.stop}<span>Dừng</span></button>
               <button type="button" class="btn btn-outline btn-sm" style="background:#fff" id="btn-map-clear-obs">${ICONS.trash}<span>Xóa vật cản</span></button>
             </div>
@@ -1339,6 +1340,16 @@
     }, { passive: false });
 
     if (isStaff()) {
+      document.getElementById("btn-map-home").addEventListener("click", async () => {
+        try {
+          const res = await apiRequest("/api/nav/start", { method: "POST", body: JSON.stringify({ target: "Điểm chính" }) });
+          if (Array.isArray(res.path)) state.navPath = res.path;
+          showToast("Bé Robi đang tự hành quay về Điểm chính.", "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+
       document.getElementById("btn-map-patrol").addEventListener("click", async () => {
         try {
           await apiRequest("/api/nav/start", { method: "POST", body: JSON.stringify({ patrol: true }) });

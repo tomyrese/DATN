@@ -901,6 +901,6 @@ class AutonomousNavigator:
         # Cập nhật nhãn khu vực hiện tại
         nid, dist = find_nearest_node(self.x, self.y)
         if dist < 45.0:
-            self.robot_state["current_location"] = f"{MAP_NODES[nid]['label']} (Tầng 1)"
+            self.robot_state["current_location"] = MAP_NODES[nid]["label"]
         else:
-            self.robot_state["current_location"] = "Hành Lang Chính (Tầng 1)"
+            self.robot_state["current_location"] = "Đang trên tuyến line"
