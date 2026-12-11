@@ -28,13 +28,14 @@ MODEL_URL = (
     "task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite"
 )
 
-CONF_THRESH = 0.52          # Ngưỡng tin cậy nhận diện chai nước (bấm +/- trên cửa sổ để chỉnh nóng)
-OTHER_CONFLICT_THRESH = 0.35
+CONF_THRESH = 0.40          # Ngưỡng tin cậy nhận diện chai nước (bấm +/- trên cửa sổ để chỉnh nóng)
+OTHER_CONFLICT_THRESH = 0.40
 BOTTLE_IDS = {43}           # Đúng ID 'bottle' của model EfficientDet-Lite0 RPi (COCO 90-class, 0-indexed)
-MIN_ASPECT_HW = 1.25        # Chai đứng có chiều cao > chiều rộng (H/W từ 1.25 -> 4.8)
-MAX_ASPECT_HW = 4.80
+BOTTLE_LIKE_IDS = {43, 45, 46, 85}  # bottle, wine glass, cup, vase -> không loại chai khi trùng các class này
+MIN_ASPECT_HW = 1.05        # Cho phép h/w >= 1.05 (phòng khi chai sát mũi xe bị cắt bớt đáy)
+MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45       # Gộp các khung trùng trên cùng 1 chai
-CONFLICT_IOU_THRESH = 0.50  # Loại nếu cùng vị trí bị model nhận là vật thể khác (xe máy, ghế, bình...)
+CONFLICT_IOU_THRESH = 0.55  # Chỉ loại nếu vật thể khác hẳn (xe máy, ghế, người...) có độ tin cậy >= chai nước
 CONFIRM_FRAMES = 2          # Xuất hiện liên tục >= 2 khung hình mới xác nhận (chống nhiễu chớp)
 CENTER_MIN_X = 0.22         # Vùng hành lang trước mũi xe
 CENTER_MAX_X = 0.78
@@ -260,10 +261,10 @@ def main():
                     if cid in BOTTLE_IDS:
                         if sc >= conf_thresh:
                             raw_bottles.append((sc, box))
-                    elif sc >= OTHER_CONFLICT_THRESH:
+                    elif cid not in BOTTLE_LIKE_IDS and sc >= OTHER_CONFLICT_THRESH:
                         other_objs.append((sc, cid, box))
 
-            # Lọc 1: Hình học chai đứng + Loại trùng với vật thể khác (xe máy, ghế, người...)
+            # Lọc 1: Hình học chai đứng + Loại trùng với vật thể khác hẳn (xe máy, ghế, người...)
             filtered_bottles = []
             for sc, box in sorted(raw_bottles, key=lambda x: x[0], reverse=True):
                 ymin, xmin, ymax, xmax = box
@@ -277,9 +278,9 @@ def main():
                 if not (MIN_ASPECT_HW <= aspect_hw <= MAX_ASPECT_HW):
                     continue
 
-                # Nếu cùng vị trí có vật thể khác với độ tin cậy tương đương hoặc cao hơn -> bỏ qua
+                # Chỉ loại nếu cùng vị trí có vật thể khác hẳn với độ tin cậy >= chai nước
                 conflict = any(
-                    compute_iou(box, obox) >= CONFLICT_IOU_THRESH and osc >= (sc - 0.15)
+                    compute_iou(box, obox) >= CONFLICT_IOU_THRESH and osc >= sc
                     for osc, _, obox in other_objs
                 )
                 if conflict:

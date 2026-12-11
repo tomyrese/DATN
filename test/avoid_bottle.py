@@ -38,16 +38,17 @@ MODEL_URL = (
 )
 
 BOTTLE_IDS = {43}                # Đúng ID 'bottle' của model EfficientDet-Lite0 RPi (COCO 90-class, 0-indexed)
-BOTTLE_CONF_THRESH = 0.52        # Ngưỡng tin cậy nhận diện chai nước
-OTHER_CONFLICT_THRESH = 0.35     # Loại nhận nhầm khi cùng vị trí có vật thể khác (xe máy, ghế, người...)
-MIN_ASPECT_HW = 1.25             # Tỉ lệ Cao/Rộng của chai đứng
-MAX_ASPECT_HW = 4.80
+BOTTLE_LIKE_IDS = {43, 45, 46, 85}  # bottle, wine glass, cup, vase -> KHÔNG loại chai khi trùng các class giống chai này
+BOTTLE_CONF_THRESH = 0.40        # Ngưỡng tin cậy nhận diện chai nước (cân bằng giữa xa và gần)
+OTHER_CONFLICT_THRESH = 0.40     # Chỉ loại nếu vật thể khác (xe máy, người, ghế...) có độ tin cậy >= chai nước
+MIN_ASPECT_HW = 1.05             # Cho phép h/w >= 1.05 (phòng khi chai sát mũi xe bị cắt bớt phần đáy)
+MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
-CONFLICT_IOU_THRESH = 0.50
+CONFLICT_IOU_THRESH = 0.55
 
-BOTTLE_CENTER_MIN_X = 0.22       # Vùng hành lang trước mũi xe (22% -> 78% bề ngang ảnh)
-BOTTLE_CENTER_MAX_X = 0.78
-BOTTLE_TRIGGER_H_RATIO = 0.34    # Chai chiếm >= 34% chiều cao ảnh -> đủ gần (~25-35cm) để bắt đầu né
+BOTTLE_CENTER_MIN_X = 0.20       # Vùng hành lang trước mũi xe (20% -> 80% bề ngang ảnh)
+BOTTLE_CENTER_MAX_X = 0.80
+BOTTLE_TRIGGER_H_RATIO = 0.26    # Chai chiếm >= 26% chiều cao ảnh -> đủ gần (~30-40cm) để bắt đầu né
 BOTTLE_CONFIRM_FRAMES = 2        # Thấy chai liên tục >= 2 khung hình mới kích hoạt né
 
 # Tối ưu tiết kiệm điện & tránh Low Voltage trên Pi 4
@@ -140,6 +141,7 @@ oled_lock = threading.Lock()
 
 cam_state = {
     "ready": False,
+    "error": "",
     "bottle_found": False,
     "bottle_cx": 0.5,
     "bottle_xmin": 0.5,
@@ -429,6 +431,8 @@ def camera_ai_worker():
         cam_type, cam_obj = open_camera()
     except Exception as e:
         print(f"[LOI CAM/AI] {e} -> Xe vẫn chạy dò line + siêu âm bình thường.")
+        with cam_lock:
+            cam_state["error"] = str(e)[:30]
         return
 
     with cam_lock:
@@ -488,7 +492,7 @@ def camera_ai_worker():
                     if cls_id in BOTTLE_IDS:
                         if score >= BOTTLE_CONF_THRESH:
                             raw_bottles.append((score, box))
-                    elif score >= OTHER_CONFLICT_THRESH:
+                    elif cls_id not in BOTTLE_LIKE_IDS and score >= OTHER_CONFLICT_THRESH:
                         other_objs.append((score, cls_id, box))
 
             filtered_bottles = []
@@ -502,7 +506,7 @@ def camera_ai_worker():
                 if not (MIN_ASPECT_HW <= aspect_hw <= MAX_ASPECT_HW):
                     continue
                 if any(
-                    compute_iou(box, obox) >= CONFLICT_IOU_THRESH and osc >= (score - 0.15)
+                    compute_iou(box, obox) >= CONFLICT_IOU_THRESH and osc >= score
                     for osc, _, obox in other_objs
                 ):
                     continue
@@ -662,6 +666,8 @@ try:
             last_us_time = now
 
         with cam_lock:
+            cam_ready = cam_state["ready"]
+            cam_err = cam_state["error"]
             bottle_found = cam_state["bottle_found"]
             bottle_cx = cam_state["bottle_cx"]
             bottle_h = cam_state["bottle_h"]
@@ -957,10 +963,16 @@ try:
         if (now - last_print_time) >= PRINT_INTERVAL:
             dl_s = f"{dist_l:5.1f}" if dist_l is not None else "  ---"
             dr_s = f"{dist_r:5.1f}" if dist_r is not None else "  ---"
-            b_s = f"CHAI({bottle_conf:.2f},h={bottle_h:.2f})" if bottle_found else "khong"
+            if cam_err:
+                cam_s = f"ERR:{cam_err[:12]}"
+            elif not cam_ready:
+                cam_s = "DANG MO CAM..."
+            else:
+                b_s = f"CHAI({bottle_conf:.2f},h={bottle_h:.2f})" if bottle_found else "khong"
+                cam_s = f"({cam_fps:3.1f}fps):{b_s}"
             print(
                 f"[{mode:19s}] L:{val_l}{val_c}{val_r} | US L:{dl_s} R:{dr_s}cm | "
-                f"CAM({cam_fps:3.1f}fps):{b_s:19s} | {status_text:17s}  ",
+                f"CAM{cam_s:26s} | {status_text:17s}  ",
                 end="\r",
             )
             last_print_time = now
