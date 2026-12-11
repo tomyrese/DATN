@@ -28,8 +28,14 @@ MODEL_URL = (
     "task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite"
 )
 
-CONF_THRESH = 0.35          # Ngưỡng tin cậy nhận diện chai nước
+CONF_THRESH = 0.52          # Ngưỡng tin cậy nhận diện chai nước (bấm +/- trên cửa sổ để chỉnh nóng)
+OTHER_CONFLICT_THRESH = 0.35
 BOTTLE_IDS = {43}           # Đúng ID 'bottle' của model EfficientDet-Lite0 RPi (COCO 90-class, 0-indexed)
+MIN_ASPECT_HW = 1.25        # Chai đứng có chiều cao > chiều rộng (H/W từ 1.25 -> 4.8)
+MAX_ASPECT_HW = 4.80
+NMS_IOU_THRESH = 0.45       # Gộp các khung trùng trên cùng 1 chai
+CONFLICT_IOU_THRESH = 0.50  # Loại nếu cùng vị trí bị model nhận là vật thể khác (xe máy, ghế, bình...)
+CONFIRM_FRAMES = 2          # Xuất hiện liên tục >= 2 khung hình mới xác nhận (chống nhiễu chớp)
 CENTER_MIN_X = 0.22         # Vùng hành lang trước mũi xe
 CENTER_MAX_X = 0.78
 TRIGGER_H_RATIO = 0.24      # Ngưỡng chiều cao chai để báo "DU GAN"
@@ -110,6 +116,45 @@ def parse_outputs(itp, out_details):
     return boxes, classes, scores
 
 
+def compute_iou(box_a, box_b):
+    """Tính IoU giữa 2 box dạng [ymin, xmin, ymax, xmax]."""
+    y1 = max(box_a[0], box_b[0])
+    x1 = max(box_a[1], box_b[1])
+    y2 = min(box_a[2], box_b[2])
+    x2 = min(box_a[3], box_b[3])
+    inter = max(0.0, y2 - y1) * max(0.0, x2 - x1)
+    if inter <= 0.0:
+        return 0.0
+    area_a = max(0.0, box_a[2] - box_a[0]) * max(0.0, box_a[3] - box_a[1])
+    area_b = max(0.0, box_b[2] - box_b[0]) * max(0.0, box_b[3] - box_b[1])
+    return inter / max(1e-6, area_a + area_b - inter)
+
+
+def letterbox_image(img, target_w, target_h):
+    """Resize giữ nguyên tỉ lệ gốc (không bóp méo hình 4:3 thành 1:1) bằng cách đệm viền xám."""
+    h, w = img.shape[:2]
+    scale = min(target_w / float(w), target_h / float(h))
+    new_w = int(round(w * scale))
+    new_h = int(round(h * scale))
+    pad_x = (target_w - new_w) // 2
+    pad_y = (target_h - new_h) // 2
+
+    canvas = np.full((target_h, target_w, 3), 114, dtype=np.uint8)
+    canvas[pad_y:pad_y + new_h, pad_x:pad_x + new_w] = cv2.resize(img, (new_w, new_h))
+    return canvas, (pad_x, pad_y, new_w, new_h)
+
+
+def unletterbox_box(box, in_w, in_h, pad_info):
+    """Quy đổi bbox [ymin, xmin, ymax, xmax] từ ảnh letterbox về tọa độ [0..1] của ảnh gốc."""
+    pad_x, pad_y, new_w, new_h = pad_info
+    ymin, xmin, ymax, xmax = box
+    ymin = (ymin * in_h - pad_y) / float(new_h)
+    ymax = (ymax * in_h - pad_y) / float(new_h)
+    xmin = (xmin * in_w - pad_x) / float(new_w)
+    xmax = (xmax * in_w - pad_x) / float(new_w)
+    return np.clip([ymin, xmin, ymax, xmax], 0.0, 1.0)
+
+
 def open_cam():
     try:
         from picamera2 import Picamera2
@@ -147,6 +192,8 @@ def main():
     has_gui = bool(os.environ.get("DISPLAY"))
     flip_180 = False
     swap_rb = True  # Cả OpenCV lẫn picamera2(RGB888) đều xuất BGR -> đổi sang RGB cho TFLite
+    conf_thresh = CONF_THRESH
+    confirm_hits = 0
 
     prev_t = time.monotonic()
     last_log = 0.0
@@ -164,7 +211,8 @@ def main():
                 bgr = cv2.rotate(bgr, cv2.ROTATE_180)
 
             img_for_ai = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB) if swap_rb else bgr
-            resized = cv2.resize(img_for_ai, (in_w, in_h))
+            # Letterbox giữ nguyên tỉ lệ 4:3 -> tránh bóp dẹt vật thể nền thành hình chai
+            resized, pad_info = letterbox_image(img_for_ai, in_w, in_h)
             if in_dtype == np.float32:
                 inp = (np.expand_dims(resized, 0).astype(np.float32) - 127.5) / 127.5
             else:
@@ -181,6 +229,9 @@ def main():
             cv2.line(bgr, (int(w * CENTER_MIN_X), 0), (int(w * CENTER_MIN_X), h), (255, 180, 0), 1)
             cv2.line(bgr, (int(w * CENTER_MAX_X), 0), (int(w * CENTER_MAX_X), h), (255, 180, 0), 1)
 
+            raw_bottles = []
+            other_objs = []
+
             if boxes is not None and classes is not None and scores is not None:
                 boxes = boxes.copy()
                 if boxes.size > 0 and np.max(boxes) > 2.0:
@@ -189,16 +240,53 @@ def main():
 
                 for i in range(len(scores)):
                     sc = float(scores[i])
-                    if sc < CONF_THRESH:
+                    if sc < min(conf_thresh, OTHER_CONFLICT_THRESH):
                         continue
                     cid = int(round(float(classes[i])))
-                    if cid not in BOTTLE_IDS:
-                        continue
+                    box = unletterbox_box(boxes[i], in_w, in_h, pad_info)
 
-                    ymin, xmin, ymax, xmax = np.clip(boxes[i], 0.0, 1.0)
+                    if cid in BOTTLE_IDS:
+                        if sc >= conf_thresh:
+                            raw_bottles.append((sc, box))
+                    elif sc >= OTHER_CONFLICT_THRESH:
+                        other_objs.append((sc, cid, box))
+
+            # Lọc 1: Hình học chai đứng + Loại trùng với vật thể khác (xe máy, ghế, người...)
+            filtered_bottles = []
+            for sc, box in sorted(raw_bottles, key=lambda x: x[0], reverse=True):
+                ymin, xmin, ymax, xmax = box
+                w_px = (xmax - xmin) * w
+                h_px = (ymax - ymin) * h
+                if w_px < 14 or h_px < 24:
+                    continue
+                aspect_hw = h_px / max(1.0, w_px)
+                if not (MIN_ASPECT_HW <= aspect_hw <= MAX_ASPECT_HW):
+                    continue
+
+                # Nếu cùng vị trí có vật thể khác với độ tin cậy tương đương hoặc cao hơn -> bỏ qua
+                conflict = any(
+                    compute_iou(box, obox) >= CONFLICT_IOU_THRESH and osc >= (sc - 0.15)
+                    for osc, _, obox in other_objs
+                )
+                if conflict:
+                    continue
+
+                # Lọc 2: NMS loại khung trùng lặp trên cùng 1 chai nước
+                if any(compute_iou(box, kept_box) >= NMS_IOU_THRESH for _, kept_box in filtered_bottles):
+                    continue
+
+                filtered_bottles.append((sc, box))
+
+            if filtered_bottles:
+                confirm_hits = min(confirm_hits + 1, 5)
+            else:
+                confirm_hits = max(0, confirm_hits - 1)
+
+            if confirm_hits >= CONFIRM_FRAMES:
+                for sc, box in filtered_bottles:
+                    ymin, xmin, ymax, xmax = box
                     cx = float((xmin + xmax) * 0.5)
                     bh = float(ymax - ymin)
-
                     x1, y1 = int(xmin * w), int(ymin * h)
                     x2, y2 = int(xmax * w), int(ymax * h)
 
@@ -219,7 +307,7 @@ def main():
 
             cv2.putText(
                 bgr,
-                f"FPS:{fps:.1f} | swapRB:{swap_rb} | flip:{flip_180} | q:thoat f:xoay c:mau",
+                f"FPS:{fps:.1f} | conf>={conf_thresh:.2f} (+/-) | q:thoat f:xoay c:mau",
                 (8, 22),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
@@ -243,6 +331,10 @@ def main():
                     flip_180 = not flip_180
                 elif key == ord("c"):
                     swap_rb = not swap_rb
+                elif key in (ord("+"), ord("=")):
+                    conf_thresh = min(0.90, round(conf_thresh + 0.05, 2))
+                elif key in (ord("-"), ord("_")):
+                    conf_thresh = max(0.20, round(conf_thresh - 0.05, 2))
 
     except KeyboardInterrupt:
         print("\nĐã dừng test.")
