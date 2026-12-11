@@ -178,7 +178,7 @@
 
   function isStaff() {
     const r = getRole();
-    return r === "manager" || r === "admin";
+    return r === "manager" || r === "admin" || r === "staff";
   }
 
   function isAdmin() {
@@ -1984,9 +1984,10 @@
             </div>
 
             <div class="cam-viewport">
-              <canvas id="robot-cam-canvas" width="960" height="540"></canvas>
+              <img id="robot-cam-img" src="/api/camera/stream?t=${Date.now()}" alt="Camera CSI trực tiếp">
+              <canvas id="robot-cam-canvas" width="960" height="540" class="hidden"></canvas>
               <div class="cam-top-bar">
-                <span class="cam-pill"><span class="cam-rec-dot"></span><span>Camera CSI • Trực tiếp</span></span>
+                <span class="cam-pill"><span class="cam-rec-dot"></span><span id="cam-live-badge">Camera CSI • Trực tiếp</span></span>
                 <span class="cam-pill" id="cam-hud-dist">Siêu âm: ${Number(state.robot.obstacle_cm ?? 45).toFixed(0)} cm</span>
               </div>
               <div class="cam-bottom-bar">
@@ -2020,6 +2021,14 @@
                 <label for="speed-slider">Tốc độ động cơ: <strong id="speed-value">${state.robot.speed}%</strong></label>
                 <input type="range" id="speed-slider" min="20" max="100" step="5" value="${state.robot.speed}">
               </div>
+              <div style="display:flex;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--border)">
+                <select id="ops-init-station" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--border);font-size:13px;background:#fff;color:var(--ink)">
+                  <option value="Điểm chính">Đặt ban đầu: Điểm chính</option>
+                  <option value="Điểm phụ 1">Đặt ban đầu: Điểm phụ 1</option>
+                  <option value="Điểm phụ 2">Đặt ban đầu: Điểm phụ 2</option>
+                </select>
+                <button type="button" class="btn btn-soft btn-sm" id="btn-ops-set-init">${ICONS.pin}<span>Đặt vị trí</span></button>
+              </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <button type="button" class="btn btn-danger btn-sm btn-full" id="btn-ctrl-estop">Dừng khẩn cấp toàn bộ động cơ</button>
               </div>
@@ -2038,7 +2047,44 @@
       e.currentTarget.classList.toggle("active-toggle", state.camOverlayEnabled);
     });
 
-    startCameraFeedLoop();
+    // Luồng Camera CSI thật (/api/camera/stream); nếu chạy trên PC không có cam mới tự fallback sang mô phỏng canvas
+    const camImg = document.getElementById("robot-cam-img");
+    const camCanvas = document.getElementById("robot-cam-canvas");
+    if (camImg && camCanvas) {
+      camImg.addEventListener("error", () => {
+        camImg.classList.add("hidden");
+        camCanvas.classList.remove("hidden");
+        const badge = document.getElementById("cam-live-badge");
+        if (badge) badge.textContent = "Camera mô phỏng (chưa gắn cam)";
+        startCameraFeedLoop();
+      });
+    }
+
+    // Đặt vị trí ban đầu của robot ngay trên trang Điều hành
+    const btnOpsInit = document.getElementById("btn-ops-set-init");
+    const selOpsInit = document.getElementById("ops-init-station");
+    if (btnOpsInit && selOpsInit) {
+      if (state.user && state.user.station && STORE_OPTIONS.includes(state.user.station)) {
+        selOpsInit.value = state.user.station;
+      }
+      btnOpsInit.addEventListener("click", async () => {
+        const station = selOpsInit.value;
+        try {
+          const res = await apiRequest("/api/nav/set_position", {
+            method: "POST",
+            body: JSON.stringify({ station })
+          });
+          state.navPath = [];
+          if (typeof res.map_x === "number") state.robot.map_x = state.renderPose.x = res.map_x;
+          if (typeof res.map_y === "number") state.robot.map_y = state.renderPose.y = res.map_y;
+          if (typeof res.heading === "number") state.robot.heading = state.renderPose.heading = res.heading;
+          showToast(res.message || `Đã đặt vị trí ban đầu tại ${station}.`, "success");
+          refreshTelemetry();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    }
 
     // Gắn sự kiện điều khiển động cơ
     root.querySelectorAll("[data-drive]").forEach(btn => {

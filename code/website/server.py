@@ -12,6 +12,7 @@ import time
 import math
 import secrets
 import datetime
+import threading
 import urllib.parse
 import urllib.request
 from http.server import HTTPServer, SimpleHTTPRequestHandler
@@ -107,8 +108,113 @@ robot_state = {
     "last_command_time": time.time()
 }
 
-# Khởi động Bộ Điều Hướng Tự Hành Thời Gian Thực (20 Hz: Bám Line + Né Vật Cản + Khớp Ngã Rẽ)
+# Khởi động Bộ Điều Hướng Tự Hành Thời Gian Thực (50 Hz: Bám Line + Né Vật Cản + Khớp Ngã Rẽ)
 navigator = AutonomousNavigator(robot_hw, sonar_hw, line_hw, robot_state, log_callback=add_system_log) if AutonomousNavigator else None
+
+
+class LiveCameraStreamer:
+    """Luồng Camera CSI (picamera2) / USB (OpenCV) phát MJPEG tiết kiệm điện (320x240 @ 10fps) cho trang Điều hành."""
+
+    def __init__(self, width=320, height=240, fps=10):
+        self.width = width
+        self.height = height
+        self.fps = fps
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = None
+        self._cam_type = None
+        self._cam = None
+        self._latest_jpeg = None
+        self._started = False
+        self._error = None
+
+    def ensure_started(self):
+        with self._lock:
+            if self._started:
+                return True
+            if self._error is not None:
+                return False
+            try:
+                import cv2
+                self._cv2 = cv2
+            except Exception as e:
+                self._error = str(e)
+                return False
+
+            try:
+                from picamera2 import Picamera2
+                cam = Picamera2()
+                cfg = cam.create_preview_configuration(
+                    main={"size": (self.width, self.height), "format": "RGB888"},
+                    controls={"FrameRate": self.fps},
+                    buffer_count=2,
+                )
+                cam.configure(cfg)
+                cam.start()
+                time.sleep(0.3)
+                self._cam_type = "picamera2"
+                self._cam = cam
+            except Exception:
+                cap = self._cv2.VideoCapture(0)
+                cap.set(self._cv2.CAP_PROP_FRAME_WIDTH, self.width)
+                cap.set(self._cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+                cap.set(self._cv2.CAP_PROP_FPS, self.fps)
+                if not cap.isOpened():
+                    self._error = "Không mở được Camera CSI/USB"
+                    return False
+                self._cam_type = "opencv"
+                self._cam = cap
+
+            self._started = True
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._capture_loop, daemon=True)
+            self._thread.start()
+            return True
+
+    def _capture_loop(self):
+        interval = 1.0 / max(1, self.fps)
+        while not self._stop.is_set():
+            t0 = time.monotonic()
+            try:
+                if self._cam_type == "picamera2":
+                    frame = self._cam.capture_array()
+                else:
+                    ret, frame = self._cam.read()
+                    if not ret or frame is None:
+                        time.sleep(0.05)
+                        continue
+                ok, buf = self._cv2.imencode(".jpg", frame, [int(self._cv2.IMWRITE_JPEG_QUALITY), 65])
+                if ok:
+                    with self._lock:
+                        self._latest_jpeg = buf.tobytes()
+            except Exception:
+                time.sleep(0.1)
+            dt = time.monotonic() - t0
+            if dt < interval:
+                self._stop.wait(interval - dt)
+
+    def get_jpeg(self):
+        with self._lock:
+            return self._latest_jpeg
+
+    def stop(self):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+        with self._lock:
+            if self._cam is not None:
+                try:
+                    if self._cam_type == "picamera2":
+                        self._cam.stop()
+                    else:
+                        self._cam.release()
+                except Exception:
+                    pass
+                self._cam = None
+            self._started = False
+
+
+camera_streamer = LiveCameraStreamer(width=320, height=240, fps=10)
 
 # Tiện ích đọc / ghi JSON
 def load_json(filepath, default):
@@ -436,6 +542,27 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                 "server_time": datetime.datetime.now().strftime("%H:%M:%S")
             })
             self._send_json(resp_data)
+            return
+
+        elif path == "/api/camera/stream":
+            if not camera_streamer.ensure_started():
+                self.send_error(503, "Camera CSI/USB chua san sang")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.end_headers()
+            try:
+                while True:
+                    jpg = camera_streamer.get_jpeg()
+                    if jpg:
+                        self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\n")
+                        self.wfile.write(f"Content-Length: {len(jpg)}\r\n\r\n".encode("ascii"))
+                        self.wfile.write(jpg)
+                        self.wfile.write(b"\r\n")
+                        self.wfile.flush()
+                    time.sleep(0.10)
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
             return
 
         elif path == "/api/map/graph":
@@ -1127,7 +1254,11 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
 
 
 def shutdown_all():
-    """Dừng toàn bộ bộ điều hướng, phanh & ngắt động cơ, giải phóng GPIO khi bấm Ctrl+C."""
+    """Dừng toàn bộ bộ điều hướng, camera, phanh & ngắt động cơ, giải phóng GPIO khi bấm Ctrl+C."""
+    try:
+        camera_streamer.stop()
+    except Exception:
+        pass
     if navigator:
         try:
             navigator._stop_event.set()
