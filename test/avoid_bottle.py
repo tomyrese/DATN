@@ -124,9 +124,14 @@ PWMA_R = PWMOutputDevice(12, frequency=PWM_FREQ)                  # Pin 32
 AIN2_R = DigitalOutputDevice(16)                                  # Pin 36
 AIN1_R = DigitalOutputDevice(20)                                  # Pin 38
 
-# Màn hình OLED 1.3" SH1106 trên I2C Port 1
-serial = i2c(port=1, address=0x3C)
-device = sh1106(serial, width=128, height=64)
+# Màn hình OLED 1.3" SH1106 trên I2C Port 1 (không làm crash chương trình nếu lỏng dây/không cắm OLED)
+device = None
+try:
+    serial = i2c(port=1, address=0x3C)
+    device = sh1106(serial, width=128, height=64)
+    print("[OLED] Đã kết nối màn hình SH1106 (0x3C).")
+except Exception as e:
+    print(f"[CANH BAO OLED] Không kết nối được OLED I2C 0x3C ({e}) -> Vẫn chạy robot bình thường không cần OLED.")
 
 # ==================== 5. TRẠNG THÁI CHIA SẺ ĐA LUỒNG ====================
 stop_event = threading.Event()
@@ -566,6 +571,8 @@ def camera_ai_worker():
 
 # ==================== 8. LUỒNG OLED 1.3" NỀN ====================
 def draw_oled(snap):
+    if device is None:
+        return
     with canvas(device) as draw:
         draw.rectangle(device.bounding_box, outline="white", fill="black")
         title = "PHAT HIEN CHAI!" if snap["bottle"] else "LINE+CAM+US 4WD"
@@ -605,9 +612,11 @@ def oled_worker():
 
 # ==================== 9. VÒNG ĐIỀU KHIỂN CHÍNH (FSM 7 PHA NÉ CHAI + DÒ LINE) ====================
 cam_thread = threading.Thread(target=camera_ai_worker, daemon=True)
-oled_thread = threading.Thread(target=oled_worker, daemon=True)
 cam_thread.start()
-oled_thread.start()
+oled_thread = None
+if device is not None:
+    oled_thread = threading.Thread(target=oled_worker, daemon=True)
+    oled_thread.start()
 
 print("Khởi chạy: Dò Line 3 mắt (lio) + 2x HC-SR04 Trái/Phải (hc) + Camera AI TFLite (chai nước) + OLED...")
 print("Nhấn Ctrl+C để dừng an toàn.\n")
@@ -964,9 +973,14 @@ except KeyboardInterrupt:
 finally:
     stop_event.set()
     cam_thread.join(timeout=1.0)
-    oled_thread.join(timeout=0.5)
+    if oled_thread is not None:
+        oled_thread.join(timeout=0.5)
     stop_all()
     time.sleep(0.05)
     release_motors()
-    device.clear()
+    if device is not None:
+        try:
+            device.clear()
+        except Exception:
+            pass
     print("Đã dừng 4 động cơ, đóng camera, tắt OLED và giải phóng GPIO an toàn.")
