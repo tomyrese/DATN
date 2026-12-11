@@ -568,12 +568,12 @@ class AutonomousNavigator:
             self.turn_elapsed += dt
 
             if self.is_hardware:
-                # Phần cứng thật:
-                # 1) Nhích nhẹ 0.15s đưa tâm xe vào đúng ngã rẽ (trừ quay đầu 180° tại điểm cuối)
-                step_fwd_s = 0.15 if self.turn_angle_abs < 140.0 else 0.0
+                # Phần cứng thật (xoay 2 cấp tốc độ: xoay êm 25% -> gần tới vạch giảm còn 20%/18% để khóa chính xác tâm line):
+                # 1) Nhích nhẹ 0.14s đưa tâm xe vào đúng ngã rẽ (trừ quay đầu 180° tại điểm cuối)
+                step_fwd_s = 0.14 if self.turn_angle_abs < 140.0 else 0.0
                 pivot_t = self.turn_elapsed - step_fwd_s
-                min_pivot_s = 0.35 if self.turn_angle_abs < 140.0 else 0.85
-                max_pivot_s = 1.15 if self.turn_angle_abs < 140.0 else 2.10
+                min_pivot_s = 0.45 if self.turn_angle_abs < 140.0 else 1.05
+                max_pivot_s = 1.60 if self.turn_angle_abs < 140.0 else 2.80
 
                 if pivot_t < 0.0:
                     self._drive_motors("forward", self.speed, dt)
@@ -596,6 +596,7 @@ class AutonomousNavigator:
                         self.no_line_ticks = 0
                         self.segment_start_time = time.time()
                         self._stop_motors(brake=True)
+                        time.sleep(0.06)  # Phanh hãm quán tính ngắn giúp xe khóa chết đúng tâm line
                         if self.post_arrival_turn:
                             self.post_arrival_turn = False
                             self.face_home_after = False
@@ -606,16 +607,26 @@ class AutonomousNavigator:
                             self.fsm_state = "FOLLOW_LINE"
                             self._log(
                                 "CĂN LINE SAU RẼ",
-                                f"Đã xoay xong & {'bắt đúng tâm line (C=0)' if caught_new_line else 'hết góc xoay an toàn'} → Chuyển bám line căn chỉnh.",
+                                f"Đã xoay xong & {'khóa đúng tâm line (C=0)' if caught_new_line else 'hết góc xoay an toàn'} → Chuyển bám line.",
                                 "SUCCESS",
                             )
-                    elif diff < 0:
-                        self._drive_motors("spin_left", 32, dt)
                     else:
-                        self._drive_motors("spin_right", 32, dt)
+                        # Giảm tốc độ xoay theo 3 mức để khóa line cực chuẩn, không bị lố đà
+                        leading_eye_hit = (diff < 0 and L == 1) or (diff > 0 and R == 1)
+                        if pivot_t >= min_pivot_s and leading_eye_hit:
+                            spin_spd = 18  # Mắt mép vừa chạm vạch mới -> rà cực chậm để mắt giữa C bắt chính xác
+                        elif pivot_t >= min_pivot_s:
+                            spin_spd = 21  # Đang dò vạch mới -> xoay chậm
+                        else:
+                            spin_spd = 25  # Giai đoạn xoay ban đầu êm hơn (giảm từ 32 -> 25)
+
+                        if diff < 0:
+                            self._drive_motors("spin_left", spin_spd, dt)
+                        else:
+                            self._drive_motors("spin_right", spin_spd, dt)
             else:
                 # Mô phỏng PC: xoay mượt theo góc heading
-                if abs(diff) <= 6.5:
+                if abs(diff) <= 4.0:
                     self.heading = self.turn_target_heading
                     self.line_ref_heading = self.turn_target_heading
                     self.segment_start_time = time.time()
@@ -630,9 +641,9 @@ class AutonomousNavigator:
                         self.fsm_state = "FOLLOW_LINE"
                         self._drive_motors("forward", self.speed * 0.7, dt)
                 elif diff < 0:
-                    self._drive_motors("spin_left", 50, dt)
+                    self._drive_motors("spin_left", 38, dt)
                 else:
-                    self._drive_motors("spin_right", 50, dt)
+                    self._drive_motors("spin_right", 38, dt)
 
         # ==============================================================
         # TRẠNG THÁI 2: BÁM VẠCH LINE 3 KÊNH + QUÉT VẬT CẢN + NGÃ RẼ
