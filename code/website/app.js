@@ -1269,10 +1269,8 @@
 
           ${isStaff() ? `
             <div class="map-action-row">
-              <button type="button" class="btn btn-danger btn-sm" id="btn-map-stop">${ICONS.stop}<span>Dừng ngay</span></button>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra</span></button>
-              <button type="button" class="btn btn-outline btn-sm ${state.obstaclePlaceMode ? "active-mode" : ""}" id="btn-toggle-obs-mode">${ICONS.alert}<span>Đặt vật cản</span></button>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-map-clear-obs">${ICONS.trash}<span>Xóa vật cản</span></button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-map-stop">${ICONS.stop}<span>Dừng robot</span></button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra 3 điểm</span></button>
             </div>
           ` : ""}
         </div>
@@ -1410,26 +1408,6 @@
           await apiRequest("/api/nav/stop", { method: "POST", body: JSON.stringify({}) });
           state.navPath = [];
           showToast("Đã dừng robot.", "info");
-        } catch (err) {
-          showToast(err.message, "error");
-        }
-      });
-
-      document.getElementById("btn-toggle-obs-mode").addEventListener("click", (e) => {
-        state.obstaclePlaceMode = !state.obstaclePlaceMode;
-        e.currentTarget.classList.toggle("active-mode", state.obstaclePlaceMode);
-        canvas.classList.toggle("placing-obs", state.obstaclePlaceMode);
-        showToast(
-          state.obstaclePlaceMode ? "Chạm vào vạch line để đặt vật cản thử nghiệm." : "Đã tắt chế độ đặt vật cản.",
-          "info"
-        );
-      });
-
-      document.getElementById("btn-map-clear-obs").addEventListener("click", async () => {
-        try {
-          await apiRequest("/api/nav/obstacle", { method: "POST", body: JSON.stringify({ action: "clear" }) });
-          state.obstacles = [];
-          showToast("Đã xóa toàn bộ vật cản.", "success");
         } catch (err) {
           showToast(err.message, "error");
         }
