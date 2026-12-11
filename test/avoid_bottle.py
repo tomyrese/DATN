@@ -39,23 +39,24 @@ MODEL_URL = (
 
 BOTTLE_IDS = {43}                # Đúng ID 'bottle' của model EfficientDet-Lite0 RPi (COCO 90-class, 0-indexed)
 BOTTLE_LIKE_IDS = {43, 45, 46, 85}  # bottle, wine glass, cup, vase -> KHÔNG loại chai khi trùng các class giống chai này
-BOTTLE_CONF_THRESH = 0.40        # Ngưỡng tin cậy nhận diện chai nước (cân bằng giữa xa và gần)
+BOTTLE_CONF_THRESH = 0.35        # Ngưỡng tin cậy nhận diện chai nước (nhạy hơn khi xe đang chạy rung lắc)
+BOTTLE_FAST_CONF = 0.48          # Nếu tin cậy >= 0.48 & đủ gần -> kích hoạt né NGAY 1 khung hình (không chờ khung 2)
 OTHER_CONFLICT_THRESH = 0.40     # Chỉ loại nếu vật thể khác (xe máy, người, ghế...) có độ tin cậy >= chai nước
 MIN_ASPECT_HW = 1.05             # Cho phép h/w >= 1.05 (phòng khi chai sát mũi xe bị cắt bớt phần đáy)
 MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
 CONFLICT_IOU_THRESH = 0.55
 
-BOTTLE_CENTER_MIN_X = 0.20       # Vùng hành lang trước mũi xe (20% -> 80% bề ngang ảnh)
-BOTTLE_CENTER_MAX_X = 0.80
+BOTTLE_CENTER_MIN_X = 0.18       # Vùng hành lang trước mũi xe (18% -> 82% bề ngang ảnh)
+BOTTLE_CENTER_MAX_X = 0.82
 BOTTLE_TRIGGER_H_RATIO = 0.26    # Chai chiếm >= 26% chiều cao ảnh -> đủ gần (~30-40cm) để bắt đầu né
-BOTTLE_CONFIRM_FRAMES = 2        # Thấy chai liên tục >= 2 khung hình mới kích hoạt né
+BOTTLE_CONFIRM_FRAMES = 2        # Số khung xác nhận cho mức tin cậy thấp (0.35 - 0.47)
 
-# Tối ưu tiết kiệm điện & tránh Low Voltage trên Pi 4
+# Tối ưu tiết kiệm điện nhưng vẫn giữ tốc độ màn trập đủ nhanh tránh nhòe ảnh khi xe đang chạy
 CAM_WIDTH, CAM_HEIGHT = 320, 240
-CAM_FPS = 10
+CAM_FPS = 20                     # 20fps (shutter <= 50ms) tránh nhòe chuyển động khi xe chạy
 AI_THREADS = 2
-TARGET_AI_FPS = 7.0
+TARGET_AI_FPS = 8.0
 CAM_FLIP_180 = False             # Đặt True nếu camera lắp ngược 180°
 
 # ==================== 2. CẤU HÌNH DÒ LINE 3 MẮT & TỐC ĐỘ 4WD (ĐỒNG BỘ lio.py) ====================
@@ -677,11 +678,14 @@ try:
             bottle_confirm = cam_state["confirm_count"]
             cam_fps = cam_state["fps"]
 
-        # Chỉ dùng Camera phía trước để kích hoạt né (vì 2 HC-SR04 gắn vuông góc 2 bên hông)
+        # Chỉ dùng Camera phía trước để kích hoạt né (vì 2 HC-SR04 gắn vuông góc 2 bên hông):
+        # - Nếu thấy chai rõ (conf >= 0.48) và đủ gần -> né NGAY lập tức (không chờ khung 2 tránh hụt do rung lắc)
+        # - Nếu độ tin cậy trung bình (0.35 - 0.47) -> cần xác nhận >= 2 khung
+        bottle_confirmed = (bottle_conf >= BOTTLE_FAST_CONF) or (bottle_confirm >= BOTTLE_CONFIRM_FRAMES)
         bottle_too_close = (
             now >= avoid_cooldown_until
             and bottle_found
-            and bottle_confirm >= BOTTLE_CONFIRM_FRAMES
+            and bottle_confirmed
             and bottle_h >= BOTTLE_TRIGGER_H_RATIO
         )
 
