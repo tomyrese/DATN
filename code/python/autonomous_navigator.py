@@ -138,10 +138,10 @@ class AutonomousNavigator:
       - Cập nhật trực tiếp robot_state cho WebSocket/HTTP Polling thời gian thực
     """
 
-    # Quy đổi: 1 pixel bản đồ ~ 2.0 cm thực tế (chạy thật chậm, êm để quan sát rõ từng bước bám line & rẽ)
+    # Quy đổi hiển thị icon trên bản đồ 1200x760 khớp nhịp di chuyển thực tế (ở PWM 26% -> ~35 px/s)
     PX_PER_CM = 0.50
-    MAX_SPEED_PX_S = 22.0
-    TURN_RATE_DEG_S = 35.0
+    MAX_SPEED_PX_S = 135.0
+    TURN_RATE_DEG_S = 110.0
 
     # Ngưỡng siêu âm né vật cản (cm)
     AVOID_TRIGGER_CM = 28.0
@@ -207,6 +207,7 @@ class AutonomousNavigator:
         self.last_junction_id = None
         self.last_junction_time = 0.0
         self.all_black_ticks = 0
+        self.corner_l_ticks = 0
         self.no_line_ticks = 0
         self.waiting_leave_junction = False
         self.last_snap_info = None
@@ -284,6 +285,7 @@ class AutonomousNavigator:
             self.post_arrival_turn = False
             self.enabled = True
             self.all_black_ticks = 0
+            self.corner_l_ticks = 0
             self.no_line_ticks = 0
             self.waiting_leave_junction = False
             self.segment_start_time = time.time()
@@ -590,6 +592,7 @@ class AutonomousNavigator:
                         self.line_ref_heading = self.turn_target_heading
                         self.waiting_leave_junction = False
                         self.all_black_ticks = 0
+                        self.corner_l_ticks = 0
                         self.no_line_ticks = 0
                         self.segment_start_time = time.time()
                         self._stop_motors(brake=True)
@@ -656,9 +659,10 @@ class AutonomousNavigator:
                 self._sync_state_locked(dl, dr, ls)
                 return
 
-            # B. Nhận diện ngã rẽ bằng full 3 mắt đen (1-1-1) & phân biệt Ngã rẽ 1 (J_MID) / Ngã rẽ 2 (J_LEFT) theo lộ trình map
+            # B. Nhận diện Ngã rẽ 1 (J_MID - ngã ba chữ T: dùng 1-1-1) & Ngã rẽ 2 (J_LEFT - góc cua vuông 90° chữ L)
             now = time.time()
             is_all_black = (L == 1 and C == 1 and R == 1)
+            is_final_goal = (self.path_idx >= len(self.path_nodes) - 1)
 
             if is_all_black:
                 self.all_black_ticks += 1
@@ -666,8 +670,29 @@ class AutonomousNavigator:
                 self.all_black_ticks = 0
                 self.waiting_leave_junction = False  # Đã rời khỏi vạch (1-1-1) cũ -> sẵn sàng bắt ngã rẽ tiếp theo
 
-            # Trên phần cứng thật: cần 2 chu kỳ liên tiếp (100ms) cho ngã rẽ, 3 chu kỳ (150ms) cho vạch dừng điểm đích
-            is_final_goal = (self.path_idx >= len(self.path_nodes) - 1)
+            # Riêng Ngã rẽ 2 (J_LEFT) là góc cua vuông 90° chữ L (không có nhánh đối diện), nên:
+            # - Khi đi từ Điểm phụ 2 lên cần RẼ PHẢI về đường chính -> mắt thấy (0,1,1) hoặc vừa vượt góc (0,0,0)
+            # - Khi đi từ Ngã rẽ 1 qua cần RẼ TRÁI vào Điểm phụ 2   -> mắt thấy (1,1,0) hoặc vừa vượt góc (0,0,0)
+            l_corner_hit = False
+            if self.is_hardware and goal_nid == "J_LEFT" and not is_final_goal and (now - self.segment_start_time) > 0.6:
+                next_nid_peek = self.path_nodes[self.path_idx + 1]
+                peek_turn = shortest_angle_diff(self.heading, edge_heading(goal_nid, next_nid_peek))
+                want_right = peek_turn > 25.0
+                want_left = peek_turn < -25.0
+                at_l_corner = (
+                    (want_right and ((C == 1 and R == 1) or (L == 0 and C == 0 and R == 1) or (L == 0 and C == 0 and R == 0)))
+                    or (want_left and ((L == 1 and C == 1) or (L == 1 and C == 0 and R == 0) or (L == 0 and C == 0 and R == 0)))
+                )
+                if at_l_corner:
+                    self.corner_l_ticks += 1
+                else:
+                    self.corner_l_ticks = 0
+                if self.corner_l_ticks >= 2 and (now - self.last_junction_time) > 1.0:
+                    l_corner_hit = True
+            else:
+                self.corner_l_ticks = 0
+
+            # Trên phần cứng thật: cần 2 chu kỳ liên tiếp (100ms) cho ngã rẽ (1-1-1), 3 chu kỳ (150ms) cho vạch dừng điểm đích
             req_ticks = (3 if is_final_goal else 2) if self.is_hardware else 1
             full1_trigger = (
                 is_all_black
@@ -677,7 +702,7 @@ class AutonomousNavigator:
                 and (self.is_hardware or dist_to_goal <= 28.0)
             )
 
-            if dist_to_goal <= 12.0 or full1_trigger:
+            if dist_to_goal <= 12.0 or full1_trigger or l_corner_hit:
                 # KHỚP LẠI TỌA ĐỘ CHUẨN CỦA NGÃ RẼ 1 / NGÃ RẼ 2 HOẶC ĐIỂM ĐÍCH LÊN BẢN ĐỒ 2D!
                 snap_err = round(math.hypot(goal_pt["x"] - self.x, goal_pt["y"] - self.y), 1)
                 self.x = goal_pt["x"]
@@ -686,7 +711,10 @@ class AutonomousNavigator:
                 self.last_junction_id = goal_nid
                 self.last_junction_time = now
                 self.all_black_ticks = 0
+                self.corner_l_ticks = 0
+                self.no_line_ticks = 0
                 self.waiting_leave_junction = True
+                self.segment_start_time = now
                 self.drift_px = 0.0
                 self.last_snap_info = {
                     "node": goal_nid,

@@ -1464,10 +1464,10 @@
       const ty = Number(state.robot.map_y || 220);
       const th = Number(state.robot.heading ?? 270);
 
-      state.renderPose.x += (tx - state.renderPose.x) * 0.22;
-      state.renderPose.y += (ty - state.renderPose.y) * 0.22;
+      state.renderPose.x += (tx - state.renderPose.x) * 0.34;
+      state.renderPose.y += (ty - state.renderPose.y) * 0.34;
       let dh = ((th - state.renderPose.heading + 540) % 360) - 180;
-      state.renderPose.heading = (state.renderPose.heading + dh * 0.24 + 360) % 360;
+      state.renderPose.heading = (state.renderPose.heading + dh * 0.34 + 360) % 360;
 
       state.mapCam.scale += (state.mapCam.targetScale - state.mapCam.scale) * 0.18;
       state.mapCam.tx += (state.mapCam.targetTx - state.mapCam.tx) * 0.18;
