@@ -313,10 +313,10 @@ def generate_robi_reply(role, query):
 class RobiServerHandler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
-        # Tắt cache trình duyệt điện thoại cho HTML/JS/CSS để luôn nhận giao diện mới nhất sau git pull
-        if getattr(self, "path", "").split("?")[0].endswith((".html", ".js", ".css")) or getattr(self, "path", "/") == "/":
-            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
-            self.send_header("Pragma", "no-cache")
+        # Tắt cache tuyệt đối cho mọi route (/map, /don-hang, /app.js, /style.css...) để điện thoại luôn nhận bản mới nhất
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
         super().end_headers()
 
     def address_string(self):

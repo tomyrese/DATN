@@ -976,55 +976,55 @@
   const WORLD_W = 1200;
   const WORLD_H = 760;
 
-  // 3 điểm trạm khớp 100% với sơ đồ tuyến line (1 Điểm chính bên phải + 2 Điểm phụ nhánh giữa & nhánh trái)
+  // 3 điểm trạm gọn đẹp, KHÔNG cắt ngang hay che chữ trên vạch line
   const MALL_PLACES = [
     {
       id: "MAIN",
       nodeId: "MAIN",
       name: "Điểm chính",
-      sub: "Trạm gốc • Điểm xuất phát",
+      sub: "Trạm gốc",
       category: "main",
       iconType: "info",
       color: "#1a73e8",
       fill: "#eaf2ff",
-      x: 920,
-      y: 112,
-      w: 205,
-      h: 212,
-      labelX: 1022,
-      labelY: 274
+      x: 918,
+      y: 256,
+      w: 164,
+      h: 92,
+      labelX: 1000,
+      labelY: 306
     },
     {
       id: "SUB_1",
       nodeId: "SUB_1",
       name: "Điểm phụ 1",
-      sub: "Nhánh giữa • Rẽ tại Ngã rẽ 1",
+      sub: "Ngã rẽ 1",
       category: "sub",
       iconType: "bag",
       color: "#0f9d58",
       fill: "#eaf8f2",
-      x: 488,
-      y: 510,
-      w: 204,
-      h: 146,
+      x: 508,
+      y: 590,
+      w: 164,
+      h: 88,
       labelX: 590,
-      labelY: 584
+      labelY: 638
     },
     {
       id: "SUB_2",
       nodeId: "SUB_2",
       name: "Điểm phụ 2",
-      sub: "Nhánh trái • Rẽ tại Ngã rẽ 2",
+      sub: "Ngã rẽ 2",
       category: "sub",
       iconType: "bag",
       color: "#e8710a",
       fill: "#fef4e8",
-      x: 98,
-      y: 510,
-      w: 204,
-      h: 146,
+      x: 118,
+      y: 590,
+      w: 164,
+      h: 88,
       labelX: 200,
-      labelY: 584
+      labelY: 638
     }
   ];
 
