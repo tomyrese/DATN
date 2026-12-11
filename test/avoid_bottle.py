@@ -77,8 +77,9 @@ ALL_BLACK_CONFIRM_TIME = 0.30
 
 # ==================== 3. CẤU HÌNH 2x HC-SR04 VUÔNG GÓC TRÁI/PHẢI & QUỸ ĐẠO NÉ ====================
 SIDE_CLEAR_CM = 30.0             # Khoảng trống tối thiểu (cm) bên Trái/Phải để được phép né sang bên đó
-SIDE_DANGER_CM = 14.0            # Khoảng cách nguy hiểm bên hông hướng đang né -> phanh dừng
-BOTTLE_BESIDE_CM = 28.0          # Ngưỡng HC-SR04 phía chai xác nhận thân chai vẫn đang nằm ngang hông xe
+SIDE_DANGER_CM = 16.0            # Khoảng cách nguy hiểm bên hông hướng đi ngang -> trả lái đi thẳng tiếp
+BOTTLE_BESIDE_CM = 30.0          # Ngưỡng HC-SR04 phía bên line/chai xác nhận còn vật cản -> tiếp tục đi thẳng
+RETURN_BLOCK_CM = 24.0           # Ngưỡng HC-SR04 khi đang đi ngang về line thấy vật cản -> hủy rẽ, đi thẳng tiếp
 US_INTERVAL = 0.045              # Luân phiên đo Trái/Phải mỗi 45ms tránh nhiễu chéo (tương đương hc.py)
 
 # Tốc độ & thời gian cho các pha né khi không có line (tinh chỉnh nhanh theo ma sát sàn thực tế)
@@ -92,8 +93,8 @@ MAX_LEAVE_TURN_TIME = 0.62       # Giới hạn xoay tối đa (dù camera vẫn
 LEAVE_FWD_TIME = 0.48            # Thời gian chạy thẳng chéo ra ngang để thoát bề rộng chai + xe
 STRAIGHTEN_RATIO = 0.92          # Tỉ lệ thời gian trả lái song song so với góc vừa xoay ở pha rời line
 MIN_PASS_TIME = 0.75             # Thời gian tối thiểu chạy thẳng song song vượt thân chai
-MAX_PASS_TIME = 1.60             # Giới hạn tối đa nếu siêu âm phía chai vẫn báo gần
-TAIL_CLEAR_TIME = 0.28           # Cộng thêm sau khi siêu âm thấy đã qua chai để đuôi xe vượt hẳn
+MAX_PASS_TIME = 4.50             # Giới hạn tối đa khi HC-SR04 vẫn thấy vật cản liên tiếp bên hông -> cứ đi thẳng tiếp
+TAIL_CLEAR_TIME = 0.28           # Cộng thêm sau khi siêu âm thấy đã qua vật cản để đuôi xe vượt hẳn
 RETURN_TURN_TIME = 0.50          # Thời gian xoay ngược hướng vào đường chính (~45-55°)
 MAX_RETURN_SEARCH_TIME = 3.00    # Thời gian tối đa đi chéo tìm lại vạch đen
 ALIGN_STEP_FWD_TIME = 0.16       # Khi mắt GIỮA (C) chạm line -> tiến nhích 0.16s đưa tâm xe vào vạch trước khi xoay
@@ -638,6 +639,9 @@ mode_start = time.monotonic()
 avoid_dir = -1               # -1: né sang TRÁI, +1: né sang PHẢI
 avoid_count = 0              # Đếm số chai đã né thành công (hỗ trợ né liên tiếp nhiều chai)
 actual_leave_turn_t = MIN_LEAVE_TURN_TIME
+straighten_dir = 1           # Hướng trả lái về song song line
+straighten_dur = MIN_LEAVE_TURN_TIME * STRAIGHTEN_RATIO
+return_abort_count = 0       # Đếm số lần hủy rẽ về do HC-SR04/Cam thấy vật cản chắn đường
 saw_bottle_beside = False
 bottle_cleared_at = None
 avoid_cooldown_until = 0.0
@@ -803,6 +807,9 @@ try:
                             avoid_dir = -1 if bottle_cx >= 0.5 else 1
 
                     actual_leave_turn_t = MIN_LEAVE_TURN_TIME
+                    straighten_dir = -avoid_dir
+                    straighten_dur = MIN_LEAVE_TURN_TIME * STRAIGHTEN_RATIO
+                    return_abort_count = 0
                     saw_bottle_beside = False
                     bottle_cleared_at = None
                     mode = "AVOID_LEAVE_TURN"
@@ -840,29 +847,26 @@ try:
                 status_text = "1.RE <- TRAI" if avoid_dir < 0 else "1.RE -> PHAI"
 
         elif mode == "AVOID_LEAVE_FWD":
-            # PHA 2: Đi thẳng chéo ra ngang để thoát bề rộng chai nước + xe
+            # PHA 2: Đi thẳng chéo ra ngang để thoát bề rộng chai nước + xe.
+            # Nếu HC-SR04 bên hông hướng đang đi ngang thấy vật cản gần -> trả lái đi thẳng tiếp luôn!
             elapsed = now - mode_start
             side_d = dist_l if avoid_dir < 0 else dist_r
-            if side_d is not None and side_d <= SIDE_DANGER_CM:
-                mode = "AVOID_BLOCKED"
-                mode_start = now
-                speed_l, speed_r = 0.0, 0.0
-                use_brake = True
-                status_text = "TUONG BEN HONG!"
-            elif elapsed >= LEAVE_FWD_TIME:
+            side_blocked = (side_d is not None and side_d <= SIDE_DANGER_CM)
+            if side_blocked or elapsed >= LEAVE_FWD_TIME:
+                straighten_dir = -avoid_dir
+                straighten_dur = actual_leave_turn_t * STRAIGHTEN_RATIO
                 mode = "AVOID_STRAIGHTEN"
                 mode_start = now
-                speed_l, speed_r = turn_speeds(-avoid_dir)
-                status_text = "3.TRA LAI THANG"
+                speed_l, speed_r = turn_speeds(straighten_dir)
+                status_text = "HC CAN->DI THANG" if side_blocked else "3.TRA LAI THANG"
             else:
                 speed_l, speed_r = AVOID_SPEED, AVOID_SPEED
                 status_text = "2.DI NGANG RA"
 
         elif mode == "AVOID_STRAIGHTEN":
-            # PHA 3: Trả lái ngược lại đúng góc vừa xoay để thân xe song song lại với vạch đen
+            # PHA 3: Trả lái theo straighten_dir trong straighten_dur để thân xe song song lại với vạch đen
             elapsed = now - mode_start
-            straighten_t = actual_leave_turn_t * STRAIGHTEN_RATIO
-            if elapsed >= straighten_t:
+            if elapsed >= straighten_dur:
                 mode = "AVOID_PASS"
                 mode_start = now
                 saw_bottle_beside = False
@@ -870,12 +874,13 @@ try:
                 speed_l, speed_r = AVOID_SPEED, AVOID_SPEED
                 status_text = "4.DI THANG VUOT"
             else:
-                speed_l, speed_r = turn_speeds(-avoid_dir)
+                speed_l, speed_r = turn_speeds(straighten_dir)
                 status_text = "3.TRA LAI THANG"
 
         elif mode == "AVOID_PASS":
             # PHA 4: Chạy thẳng song song vượt qua chai nước.
-            # Tận dụng HC-SR04 vuông góc ở phía bên chai (né Trái -> đọc Phải; né Phải -> đọc Trái).
+            # Tận dụng HC-SR04 vuông góc ở phía bên chai (né Trái -> đọc Phải; né Phải -> đọc Trái):
+            # Hễ HC-SR04 còn thấy vật cản bên hông -> tiếp tục đi thẳng!
             elapsed = now - mode_start
             speed_l, speed_r = AVOID_SPEED, AVOID_SPEED
             status_text = "4.DI THANG VUOT"
@@ -886,13 +891,10 @@ try:
             if still_beside:
                 saw_bottle_beside = True
                 bottle_cleared_at = None
+                status_text = "HC CON VAT->THANG"
             elif saw_bottle_beside and bottle_cleared_at is None:
                 bottle_cleared_at = now
 
-            # Đủ điều kiện qua chai khi:
-            # - Đã chạy tối thiểu MIN_PASS_TIME VÀ không còn thấy chai sát hông
-            # - Nếu trước đó siêu âm đã bắt được chai -> chạy thêm TAIL_CLEAR_TIME sau khi hết thấy chai
-            # - Hoặc chạm trần MAX_PASS_TIME
             tail_done = (not saw_bottle_beside) or (
                 bottle_cleared_at is not None and (now - bottle_cleared_at) >= TAIL_CLEAR_TIME
             )
@@ -903,9 +905,26 @@ try:
                 status_text = "5.RE VE LINE"
 
         elif mode == "AVOID_RETURN_TURN":
-            # PHA 5: Xoay hướng quay ngược vào đường chính (-avoid_dir)
+            # PHA 5: Xoay hướng quay ngược vào đường chính (-avoid_dir).
+            # Nếu HC-SR04 phía về line (hoặc Camera) thấy vật cản -> hủy rẽ, trả lái đi thẳng tiếp!
             elapsed = now - mode_start
-            if val_c == 1 and elapsed >= 0.18:
+            return_side_d = dist_r if avoid_dir < 0 else dist_l
+            return_blocked = (
+                return_abort_count < 3
+                and (
+                    (return_side_d is not None and return_side_d <= RETURN_BLOCK_CM)
+                    or (bottle_found and bottle_h >= BOTTLE_TRIGGER_H_RATIO)
+                )
+            )
+            if return_blocked:
+                return_abort_count += 1
+                straighten_dir = avoid_dir
+                straighten_dur = max(0.10, elapsed * STRAIGHTEN_RATIO)
+                mode = "AVOID_STRAIGHTEN"
+                mode_start = now
+                speed_l, speed_r = turn_speeds(straighten_dir)
+                status_text = "HC CHAN->DI THANG"
+            elif val_c == 1 and elapsed >= 0.18:
                 mode = "AVOID_ALIGN_STEP"
                 mode_start = now
                 speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
@@ -920,13 +939,30 @@ try:
                 status_text = "5.RE VE LINE"
 
         elif mode == "AVOID_RETURN_SEARCH":
-            # PHA 6: Đi thẳng chậm tiến vào đường chính cho đến khi MẮT GIỮA (val_c == 1) bắt được vạch đen
+            # PHA 6: Đi ngang tiến vào đường chính cho đến khi MẮT GIỮA (val_c == 1) bắt được vạch đen.
+            # Nếu trong lúc đi ngang về mà HC-SR04 (hoặc Camera) phát hiện vật cản -> trả lái đi thẳng tiếp!
             elapsed = now - mode_start
+            return_side_d = dist_r if avoid_dir < 0 else dist_l
+            return_blocked = (
+                return_abort_count < 3
+                and (
+                    (return_side_d is not None and return_side_d <= RETURN_BLOCK_CM)
+                    or (bottle_found and bottle_h >= BOTTLE_TRIGGER_H_RATIO)
+                )
+            )
             if val_c == 1:
                 mode = "AVOID_ALIGN_STEP"
                 mode_start = now
                 speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
                 status_text = "7A.NHICH VAO LINE"
+            elif return_blocked:
+                return_abort_count += 1
+                straighten_dir = avoid_dir
+                straighten_dur = RETURN_TURN_TIME * STRAIGHTEN_RATIO
+                mode = "AVOID_STRAIGHTEN"
+                mode_start = now
+                speed_l, speed_r = turn_speeds(straighten_dir)
+                status_text = "HC CHAN->DI THANG"
             elif elapsed < MAX_RETURN_SEARCH_TIME:
                 speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
                 status_text = "6.DI NGANG VE"
