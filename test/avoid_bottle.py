@@ -100,7 +100,7 @@ ALIGN_STEP_FWD_TIME = 0.16       # Khi mắt GIỮA (C) chạm line -> tiến nh
 ALIGN_PIVOT_SPEED = 0.30         # Tốc độ xoay tại chỗ (bánh ngoài +0.30, bánh trong -0.30) để căn đúng hướng line
 MIN_ALIGN_PIVOT_TIME = 0.18      # Xoay tối thiểu 0.18s tránh thoát sớm khi vạch chưa rời mắt C
 MAX_ALIGN_PIVOT_TIME = 0.85      # Giới hạn tối đa pha xoay căn hướng
-AVOID_COOLDOWN = 1.50            # Thời gian nghỉ sau khi né xong trước khi cho phép kích hoạt né mới
+AVOID_COOLDOWN = 0.35            # Nghỉ rất ngắn (0.35s) để lấy khung hình mới -> sẵn sàng né ngay chai thứ 2, 3...
 
 LOOP_DELAY = 0.005               # ~200 Hz vòng điều khiển chính
 PRINT_INTERVAL = 0.10
@@ -636,6 +636,7 @@ mode = "FOLLOW_LINE"
 mode_start = time.monotonic()
 
 avoid_dir = -1               # -1: né sang TRÁI, +1: né sang PHẢI
+avoid_count = 0              # Đếm số chai đã né thành công (hỗ trợ né liên tiếp nhiều chai)
 actual_leave_turn_t = MIN_LEAVE_TURN_TIME
 saw_bottle_beside = False
 bottle_cleared_at = None
@@ -950,17 +951,22 @@ try:
             # PHA 7B: Xoay tại chỗ về đúng hướng line cho đến khi MẮT GIỮA (val_c == 1) quét trúng lại vạch đen
             elapsed = now - mode_start
             if elapsed >= MAX_ALIGN_PIVOT_TIME or (elapsed >= MIN_ALIGN_PIVOT_TIME and val_c == 1):
+                avoid_count += 1
                 mode = "FOLLOW_LINE"
                 mode_start = now
                 lost_since = None
                 all_black_since = None
                 last_dir = -avoid_dir
                 avoid_cooldown_until = now + AVOID_COOLDOWN
+                # Xóa sạch trạng thái chai cũ để nhận ngay chai mới (chai #2, #3...) ở khung hình tiếp theo
                 with cam_lock:
                     cam_state["reset_req"] = True
                     cam_state["confirm_count"] = 0
+                    cam_state["bottle_found"] = False
+                    cam_state["bottle_conf"] = 0.0
+                    cam_state["bottle_h"] = 0.0
                 speed_l, speed_r = BASE_SPEED, BASE_SPEED
-                status_text = "VE DUNG LINE!"
+                status_text = f"XONG CHAI #{avoid_count}!"
             else:
                 speed_l, speed_r = turn_speeds(avoid_dir, outer=ALIGN_PIVOT_SPEED, inner=-ALIGN_PIVOT_SPEED)
                 status_text = "7B.XOAY DUNG HUONG"
