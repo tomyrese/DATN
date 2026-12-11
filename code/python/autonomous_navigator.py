@@ -210,6 +210,9 @@ class AutonomousNavigator:
         self.waiting_leave_junction = False
         self.last_snap_info = None
         self.turn_target_heading = 0.0
+        self.turn_angle_abs = 90.0
+        self.turn_elapsed = 0.0
+        self.turn_left_old_line = False
         self.drift_px = 0.0
         self.actual_trail = deque(maxlen=160)
 
@@ -301,6 +304,9 @@ class AutonomousNavigator:
             self.turn_target_heading = desired
 
             if abs(shortest_angle_diff(self.heading, desired)) > 20.0:
+                self.turn_angle_abs = abs(shortest_angle_diff(self.heading, desired))
+                self.turn_elapsed = 0.0
+                self.turn_left_old_line = False
                 self.fsm_state = "TURNING_AT_JUNCTION"
             else:
                 self.fsm_state = "FOLLOW_LINE"
@@ -545,19 +551,59 @@ class AutonomousNavigator:
         dist_to_goal = math.hypot(goal_pt["x"] - self.x, goal_pt["y"] - self.y)
 
         # ==============================================================
-        # TRẠNG THÁI 1: XOAY TẠI NGÃ RẼ ĐỂ BẮT NHÁNH LINE MỚI
+        # TRẠNG THÁI 1: XOAY TẠI NGÃ RẼ ĐỂ BẮT NHÁNH LINE MỚI (KHÔNG XOAY VÒNG)
         # ==============================================================
         if self.fsm_state == "TURNING_AT_JUNCTION":
             diff = shortest_angle_diff(self.heading, self.turn_target_heading)
-            if abs(diff) <= 6.5:
-                self.heading = self.turn_target_heading
-                self.line_ref_heading = self.turn_target_heading
-                self.fsm_state = "FOLLOW_LINE"
-                self._drive_motors("forward", self.speed * 0.7, dt)
-            elif diff < 0:
-                self._drive_motors("spin_left", 30, dt)
+            self.turn_elapsed += dt
+
+            if self.is_hardware:
+                # Phần cứng thật:
+                # 1) Nhích nhẹ 0.15s đưa tâm xe vào đúng ngã rẽ (trừ quay đầu 180° tại điểm cuối)
+                step_fwd_s = 0.15 if self.turn_angle_abs < 140.0 else 0.0
+                pivot_t = self.turn_elapsed - step_fwd_s
+                min_pivot_s = 0.35 if self.turn_angle_abs < 140.0 else 0.85
+                max_pivot_s = 1.15 if self.turn_angle_abs < 140.0 else 2.10
+
+                if pivot_t < 0.0:
+                    self._drive_motors("forward", self.speed, dt)
+                else:
+                    if C == 0:
+                        self.turn_left_old_line = True
+
+                    # Dừng xoay ngay khi đã rời line cũ + xoay đủ tối thiểu + mắt GIỮA (C=1 / raw=0) bắt trúng line mới!
+                    caught_new_line = (
+                        pivot_t >= min_pivot_s
+                        and self.turn_left_old_line
+                        and (C == 1)
+                    )
+                    if caught_new_line or pivot_t >= max_pivot_s:
+                        self.heading = self.turn_target_heading
+                        self.line_ref_heading = self.turn_target_heading
+                        self.waiting_leave_junction = False
+                        self.all_black_ticks = 0
+                        self.fsm_state = "FOLLOW_LINE"
+                        self._stop_motors(brake=True)
+                        self._log(
+                            "CĂN LINE SAU RẼ",
+                            f"Đã xoay xong & {'bắt đúng tâm line (C=0)' if caught_new_line else 'hết góc xoay an toàn'} → Chuyển bám line căn chỉnh.",
+                            "SUCCESS",
+                        )
+                    elif diff < 0:
+                        self._drive_motors("spin_left", 32, dt)
+                    else:
+                        self._drive_motors("spin_right", 32, dt)
             else:
-                self._drive_motors("spin_right", 30, dt)
+                # Mô phỏng PC: xoay mượt theo góc heading
+                if abs(diff) <= 6.5:
+                    self.heading = self.turn_target_heading
+                    self.line_ref_heading = self.turn_target_heading
+                    self.fsm_state = "FOLLOW_LINE"
+                    self._drive_motors("forward", self.speed * 0.7, dt)
+                elif diff < 0:
+                    self._drive_motors("spin_left", 50, dt)
+                else:
+                    self._drive_motors("spin_right", 50, dt)
 
         # ==============================================================
         # TRẠNG THÁI 2: BÁM VẠCH LINE 3 KÊNH + QUÉT VẬT CẢN + NGÃ RẼ
@@ -650,6 +696,9 @@ class AutonomousNavigator:
                         "SUCCESS",
                     )
                     self.turn_target_heading = new_heading
+                    self.turn_angle_abs = abs(turn_diff)
+                    self.turn_elapsed = 0.0
+                    self.turn_left_old_line = False
                     self.fsm_state = "TURNING_AT_JUNCTION"
                 else:
                     self._log(
