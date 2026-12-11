@@ -904,7 +904,7 @@
       id: "SUB_1",
       nodeId: "SUB_1",
       name: "Điểm phụ 1",
-      sub: "Nhánh giữa • Rẽ tại Ngã ba giữa",
+      sub: "Nhánh giữa • Rẽ tại Ngã rẽ 1",
       category: "sub",
       iconType: "bag",
       color: "#0f9d58",
@@ -920,7 +920,7 @@
       id: "SUB_2",
       nodeId: "SUB_2",
       name: "Điểm phụ 2",
-      sub: "Nhánh trái • Rẽ tại Góc cua trái",
+      sub: "Nhánh trái • Rẽ tại Ngã rẽ 2",
       category: "sub",
       iconType: "bag",
       color: "#e8710a",
@@ -940,11 +940,11 @@
   // Đồ thị tuyến line chuẩn (khớp 100% autonomous_navigator.py và sơ đồ ảnh)
   const DEFAULT_MALL_GRAPH = {
     nodes: {
-      MAIN:   { x: 1000, y: 220, label: "Điểm chính",   is_junction: false },
-      J_MID:  { x: 590,  y: 220, label: "Ngã ba giữa",  is_junction: true },
-      J_LEFT: { x: 200,  y: 220, label: "Góc cua trái", is_junction: true },
-      SUB_1:  { x: 590,  y: 560, label: "Điểm phụ 1",   is_junction: false },
-      SUB_2:  { x: 200,  y: 560, label: "Điểm phụ 2",   is_junction: false }
+      MAIN:   { x: 1000, y: 220, label: "Điểm chính", is_junction: false },
+      J_MID:  { x: 590,  y: 220, label: "Ngã rẽ 1",   is_junction: true },
+      J_LEFT: { x: 200,  y: 220, label: "Ngã rẽ 2",   is_junction: true },
+      SUB_1:  { x: 590,  y: 560, label: "Điểm phụ 1", is_junction: false },
+      SUB_2:  { x: 200,  y: 560, label: "Điểm phụ 2", is_junction: false }
     },
     edges: [
       ["MAIN", "J_MID"],

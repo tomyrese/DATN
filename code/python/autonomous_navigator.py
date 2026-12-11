@@ -32,12 +32,12 @@ from collections import deque
 # 270° = Hướng Tây (X giảm)
 
 MAP_NODES = {
-    # 1 Điểm chính (bên phải) + 2 Điểm phụ (nhánh giữa & nhánh trái) theo đúng sơ đồ line thực tế (1200 x 760)
-    "MAIN":   {"x": 1000.0, "y": 220.0, "label": "Điểm chính",   "is_junction": False},
-    "J_MID":  {"x": 590.0,  "y": 220.0, "label": "Ngã ba giữa",  "is_junction": True},
-    "J_LEFT": {"x": 200.0,  "y": 220.0, "label": "Góc cua trái", "is_junction": True},
-    "SUB_1":  {"x": 590.0,  "y": 560.0, "label": "Điểm phụ 1",   "is_junction": False},
-    "SUB_2":  {"x": 200.0,  "y": 560.0, "label": "Điểm phụ 2",   "is_junction": False},
+    # 1 Điểm chính (bên phải) + 2 Điểm phụ (nhánh giữa & nhánh trái) + 2 Ngã rẽ phân biệt bằng (1-1-1)
+    "MAIN":   {"x": 1000.0, "y": 220.0, "label": "Điểm chính", "is_junction": False},
+    "J_MID":  {"x": 590.0,  "y": 220.0, "label": "Ngã rẽ 1",   "is_junction": True, "junction_no": 1},
+    "J_LEFT": {"x": 200.0,  "y": 220.0, "label": "Ngã rẽ 2",   "is_junction": True, "junction_no": 2},
+    "SUB_1":  {"x": 590.0,  "y": 560.0, "label": "Điểm phụ 1", "is_junction": False},
+    "SUB_2":  {"x": 200.0,  "y": 560.0, "label": "Điểm phụ 2", "is_junction": False},
 }
 
 MAP_EDGES = [
@@ -55,8 +55,8 @@ STORE_NAME_TO_NODE = {
     "Diem phu 1": "SUB_1",
     "Điểm phụ 2": "SUB_2",
     "Diem phu 2": "SUB_2",
-    "Ngã ba giữa": "J_MID",
-    "Góc cua trái": "J_LEFT",
+    "Ngã rẽ 1": "J_MID",
+    "Ngã rẽ 2": "J_LEFT",
 }
 
 # Danh sách kề đồ thị
@@ -206,7 +206,8 @@ class AutonomousNavigator:
         # Bộ nhớ ngã rẽ & hiệu chỉnh vị trí (Re-localization)
         self.last_junction_id = None
         self.last_junction_time = 0.0
-        self.corner_confirm_ticks = 0
+        self.all_black_ticks = 0
+        self.waiting_leave_junction = False
         self.last_snap_info = None
         self.turn_target_heading = 0.0
         self.drift_px = 0.0
@@ -273,6 +274,8 @@ class AutonomousNavigator:
             self.path_idx = 0
             self.patrol_mode = patrol
             self.enabled = True
+            self.all_black_ticks = 0
+            self.waiting_leave_junction = False
             self.actual_trail.clear()
             self.actual_trail.append([round(self.x, 1), round(self.y, 1)])
 
@@ -581,18 +584,37 @@ class AutonomousNavigator:
                 self._sync_state_locked(dl, dr, ls)
                 return
 
-            # B. Kiểm tra tới đích hoặc nhận diện ngã rẽ (chỉ dùng 1-1-1 / tọa độ nút, bỏ kích hoạt 2 mắt)
+            # B. Nhận diện ngã rẽ bằng full 3 mắt đen (1-1-1) & phân biệt Ngã rẽ 1 (J_MID) / Ngã rẽ 2 (J_LEFT) theo lộ trình map
             now = time.time()
-            is_junction_hit = (L == 1 and C == 1 and R == 1)
+            is_all_black = (L == 1 and C == 1 and R == 1)
 
-            if dist_to_goal <= 12.0 or (is_junction_hit and dist_to_goal <= 28.0 and (now - self.last_junction_time) > 1.2):
-                # KHỚP LẠI TỌA ĐỘ CHUẨN CỦA NGÃ RẼ LÊN BẢN ĐỒ 2D!
+            if is_all_black:
+                self.all_black_ticks += 1
+            else:
+                self.all_black_ticks = 0
+                self.waiting_leave_junction = False  # Đã rời khỏi vạch (1-1-1) cũ -> sẵn sàng bắt ngã rẽ tiếp theo
+
+            # Trên phần cứng thật: cần 2 chu kỳ liên tiếp (100ms) cho ngã rẽ, 3 chu kỳ (150ms) cho vạch dừng điểm đích
+            is_final_goal = (self.path_idx >= len(self.path_nodes) - 1)
+            req_ticks = (3 if is_final_goal else 2) if self.is_hardware else 1
+            full1_trigger = (
+                is_all_black
+                and not self.waiting_leave_junction
+                and self.all_black_ticks >= req_ticks
+                and (now - self.last_junction_time) > 1.2
+                and (self.is_hardware or dist_to_goal <= 28.0)
+            )
+
+            if dist_to_goal <= 12.0 or full1_trigger:
+                # KHỚP LẠI TỌA ĐỘ CHUẨN CỦA NGÃ RẼ 1 / NGÃ RẼ 2 HOẶC ĐIỂM ĐÍCH LÊN BẢN ĐỒ 2D!
                 snap_err = round(math.hypot(goal_pt["x"] - self.x, goal_pt["y"] - self.y), 1)
                 self.x = goal_pt["x"]
                 self.y = goal_pt["y"]
                 self.current_node = goal_nid
                 self.last_junction_id = goal_nid
                 self.last_junction_time = now
+                self.all_black_ticks = 0
+                self.waiting_leave_junction = True
                 self.drift_px = 0.0
                 self.last_snap_info = {
                     "node": goal_nid,
@@ -605,31 +627,34 @@ class AutonomousNavigator:
                 }
 
                 # Kiểm tra đã tới điểm cuối cùng của lộ trình chưa
-                if self.path_idx >= len(self.path_nodes) - 1:
+                if is_final_goal:
                     self._finish_arrival(dl, dr, ls)
                     return
 
-                # Chuyển sang nút tiếp theo trên lộ trình
+                # Chuyển sang nút tiếp theo trên lộ trình (tự phân biệt Ngã rẽ 1 vs Ngã rẽ 2 theo path_nodes)
                 self.path_idx += 1
                 next_nid = self.path_nodes[self.path_idx]
                 new_heading = edge_heading(goal_nid, next_nid)
                 turn_diff = shortest_angle_diff(self.heading, new_heading)
+
+                j_no = goal_pt.get("junction_no")
+                j_tag = f"NGÃ RẼ {j_no}" if j_no else "NGÃ RẼ"
 
                 if abs(turn_diff) > 25.0:
                     turn_txt = "Rẽ Phải 90°" if turn_diff > 0 else "Rẽ Trái 90°"
                     if abs(turn_diff) > 150:
                         turn_txt = "Quay đầu 180°"
                     self._log(
-                        "KHỚP NGÃ RẼ",
-                        f"Đến {goal_pt['label']} → {turn_txt} hướng tới {MAP_NODES[next_nid]['label']}.",
+                        j_tag,
+                        f"Full (1-1-1) tại {goal_pt['label']} → {turn_txt} hướng tới {MAP_NODES[next_nid]['label']}.",
                         "SUCCESS",
                     )
                     self.turn_target_heading = new_heading
                     self.fsm_state = "TURNING_AT_JUNCTION"
                 else:
                     self._log(
-                        "KHỚP NGÃ RẼ",
-                        f"Đến {goal_pt['label']} → Tiếp tục đi thẳng tới {MAP_NODES[next_nid]['label']}.",
+                        j_tag,
+                        f"Full (1-1-1) tại {goal_pt['label']} → Đi thẳng qua tới {MAP_NODES[next_nid]['label']}.",
                         "INFO",
                     )
                     self.heading = new_heading
