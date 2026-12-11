@@ -1,13 +1,19 @@
 """
-ROBOT 4WD DÒ LINE 3 MẮT + CAMERA PI (TFLite EfficientDet-Lite0 INT8) + 2x HC-SR04 + OLED 1.3"
-Chức năng:
-  1. Dò line đen 3 mắt mượt (chống nhiễu đa số 5 mẫu, không xoay 360°).
-  2. Nhận diện chai nước (class 'bottle') siêu nhẹ bằng TFLite INT8 (~4.4 MB, 15-25 FPS trên Pi 4).
-     Hỗ trợ tự động cả Camera CSI (picamera2) lẫn Webcam USB (OpenCV).
-  3. Khi phát hiện chai nước phía trước:
-     - Dùng 2 cảm biến siêu âm HC-SR04 Trái & Phải quan sát xem bên nào trống vật cản.
-     - Tính toán độ rộng cua né & quãng đường vượt theo kích thước chai nước (bbox + kích thước xe).
-     - Rời line sang bên trống -> Chạy song song vượt qua chai -> Quay lại bắt đúng line chính.
+ROBOT 4WD DÒ LINE 3 MẮT (lio.py) + 2x HC-SR04 VUÔNG GÓC TRÁI/PHẢI (hc.py) + CAMERA AI TFLite (test_bottle_cam.py) + OLED 1.3"
+
+Quy trình né chai nước dạng Hình Thang 7 pha (đi ngang ra -> đi thẳng vượt chai -> đi ngang về đúng line):
+  0. FOLLOW_LINE        : Dò line 3 mắt mượt (giữ nguyên cấu hình lio.py).
+                          Khi Camera xác nhận chai nước (ID 43) đủ gần ở hành lang giữa -> phanh dừng & kiểm tra.
+  1. AVOID_CHECK        : Đo trung vị 2 HC-SR04 vuông góc Trái/Phải xem bên nào trống (>= 30cm).
+                          Nếu 2 bên đều bị chặn -> AVOID_BLOCKED (chờ trống hoặc chai được nhấc đi).
+  2. AVOID_LEAVE_TURN   : Xoay gọn ra hướng trống ~45-55° (kết hợp Camera canh chai trượt khỏi tâm, có chặn min/max).
+  3. AVOID_LEAVE_FWD    : Tiến chéo 1 đoạn ra ngang khỏi bề rộng chai (canh HC-SR04 bên đang né chống đụng tường).
+  4. AVOID_STRAIGHTEN   : Trả lái ngược lại đúng góc vừa xoay để thân xe song song lại với line.
+  5. AVOID_PASS         : Chạy thẳng song song vượt qua chai. Dùng HC-SR04 bên phía chai nước theo dõi
+                          khi nào thân chai đi qua hết + cộng thêm đoạn thoát đuôi xe.
+  6. AVOID_RETURN_TURN  : Xoay hướng quay ngược vào đường line.
+  7. AVOID_RETURN_SEARCH: Tiến chéo chậm vào đường chính đến khi 3 mắt bắt lại vạch đen.
+  8. AVOID_ALIGN        : Nắn thẳng đầu xe dọc theo line (tối thiểu MIN_ALIGN_TIME) rồi trả về FOLLOW_LINE + cooldown.
 """
 
 import os
@@ -22,7 +28,7 @@ from luma.core.interface.serial import i2c
 from luma.core.render import canvas
 from luma.oled.device import sh1106
 
-# ==================== 1. CẤU HÌNH MODEL AI NHẸ NHẤT (TFLite INT8) ====================
+# ==================== 1. CẤU HÌNH AI CAMERA NHẬN CHAI NƯỚC (ĐỒNG BỘ test_bottle_cam.py) ====================
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(BASE_DIR, "models")
 MODEL_PATH = os.path.join(MODEL_DIR, "efficientdet_lite0_rpi.tflite")
@@ -31,18 +37,27 @@ MODEL_URL = (
     "task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite"
 )
 
-# Hỗ trợ cả COCO 90-class (43/44) lẫn 80-class (39)
-BOTTLE_CLASS_IDS = {39, 43, 44}
-BOTTLE_CONF_THRESH = 0.35        # Ngưỡng tin cậy nhận diện chai nước
-BOTTLE_TRIGGER_H_RATIO = 0.24    # Chai chiếm >= 24% chiều cao ảnh -> đã đủ gần (~30-40cm) để bắt đầu né
-BOTTLE_CENTER_MIN_X = 0.22       # Vùng hành lang trước mặt xe (22% -> 78% bề ngang ảnh)
+BOTTLE_IDS = {43}                # Đúng ID 'bottle' của model EfficientDet-Lite0 RPi (COCO 90-class, 0-indexed)
+BOTTLE_CONF_THRESH = 0.52        # Ngưỡng tin cậy nhận diện chai nước
+OTHER_CONFLICT_THRESH = 0.35     # Loại nhận nhầm khi cùng vị trí có vật thể khác (xe máy, ghế, người...)
+MIN_ASPECT_HW = 1.25             # Tỉ lệ Cao/Rộng của chai đứng
+MAX_ASPECT_HW = 4.80
+NMS_IOU_THRESH = 0.45
+CONFLICT_IOU_THRESH = 0.50
+
+BOTTLE_CENTER_MIN_X = 0.22       # Vùng hành lang trước mũi xe (22% -> 78% bề ngang ảnh)
 BOTTLE_CENTER_MAX_X = 0.78
-BOTTLE_CONFIRM_FRAMES = 2        # Thấy chai liên tục >= 2 khung hình mới kích hoạt né (chống nhiễu)
+BOTTLE_TRIGGER_H_RATIO = 0.34    # Chai chiếm >= 34% chiều cao ảnh -> đủ gần (~25-35cm) để bắt đầu né
+BOTTLE_CONFIRM_FRAMES = 2        # Thấy chai liên tục >= 2 khung hình mới kích hoạt né
 
-CAM_WIDTH = 320
-CAM_HEIGHT = 240
+# Tối ưu tiết kiệm điện & tránh Low Voltage trên Pi 4
+CAM_WIDTH, CAM_HEIGHT = 320, 240
+CAM_FPS = 10
+AI_THREADS = 2
+TARGET_AI_FPS = 7.0
+CAM_FLIP_180 = False             # Đặt True nếu camera lắp ngược 180°
 
-# ==================== 2. CẤU HÌNH DÒ LINE 3 MẮT & TỐC ĐỘ 4WD ====================
+# ==================== 2. CẤU HÌNH DÒ LINE 3 MẮT & TỐC ĐỘ 4WD (ĐỒNG BỘ lio.py) ====================
 BLACK_IS_LOW = True              # True: 0=Đen, 1=Trắng | False: 1=Đen, 0=Trắng
 SWAP_LR = False                  # Đặt True nếu lắp ngược mắt Trái/Phải
 SENSOR_SAMPLES = 5
@@ -54,42 +69,46 @@ DRIFT_SOFT_OUTER = 0.27          # Lệch nhẹ (1,1,0) / (0,1,1)
 DRIFT_SOFT_INNER = 0.16
 DRIFT_HARD_OUTER = 0.28          # Mắt giữa mất line, mắt ngoài thấy -> kéo về đường chính
 DRIFT_HARD_INNER = 0.0
-LOST_GRACE_TIME = 0.35           # Chờ ngắn chống lọt khe rồi dừng an toàn (không xoay 360°)
-
+LOST_GRACE_TIME = 0.35           # Chờ ngắn chống lọt khe rồi dừng an toàn
 STOP_ON_ALL_BLACK = True
 ALL_BLACK_CONFIRM_TIME = 0.30
 
-# ==================== 3. CẤU HÌNH SIÊU ÂM HC-SR04 & QUỸ ĐẠO NÉ CHAI NƯỚC ====================
-SIDE_CLEAR_CM = 28.0             # Khoảng trống tối thiểu (cm) bên Trái/Phải để được phép né sang bên đó
-FRONT_CLOSE_CM = 25.0            # Nếu siêu âm thấy vật gần <= 25cm kết hợp cam -> né ngay
-US_INTERVAL = 0.05               # Luân phiên đo Trái/Phải mỗi 50ms tránh nhiễu chéo
+# ==================== 3. CẤU HÌNH 2x HC-SR04 VUÔNG GÓC TRÁI/PHẢI & QUỸ ĐẠO NÉ ====================
+SIDE_CLEAR_CM = 30.0             # Khoảng trống tối thiểu (cm) bên Trái/Phải để được phép né sang bên đó
+SIDE_DANGER_CM = 14.0            # Khoảng cách nguy hiểm bên hông hướng đang né -> phanh dừng
+BOTTLE_BESIDE_CM = 28.0          # Ngưỡng HC-SR04 phía chai xác nhận thân chai vẫn đang nằm ngang hông xe
+US_INTERVAL = 0.045              # Luân phiên đo Trái/Phải mỗi 45ms tránh nhiễu chéo (tương đương hc.py)
 
-# Thông số vật lý (cm) để tự tính thời gian rời line -> vượt chai -> quay lại line
-ROBOT_WIDTH_CM = 19.0            # Bề rộng xe 4WD
-ROBOT_LENGTH_CM = 22.0           # Chiều dài xe 4WD
-BOTTLE_BASE_WIDTH_CM = 7.5       # Đường kính chuẩn chai nước 500ml (~7-8cm)
-AVOID_SPEED = 0.26               # Tốc độ chạy thẳng vượt chai
-AVOID_TURN_OUTER = 0.30          # Bánh ngoài khi bẻ lái rời/về line
-AVOID_TURN_INNER = 0.0           # Bánh trong thả trôi (êm, không xoay tròn tại chỗ)
+# Tốc độ & thời gian cho các pha né khi không có line (tinh chỉnh nhanh theo ma sát sàn thực tế)
+AVOID_SPEED = 0.25               # Tốc độ chạy thẳng vượt chai & tiến lệch ngang
+AVOID_SEARCH_SPEED = 0.22        # Tốc độ tiến chậm đón vạch đen khi quay về
+AVOID_TURN_OUTER = 0.34          # Bánh ngoài khi xoay góc ~45-55°
+AVOID_TURN_INNER = -0.14         # Bánh trong lùi nhẹ giúp xe 4WD xoay gọn tại chỗ, ít trượt
 
-# Thời gian cơ sở cho chai nước 500ml (~7.5cm) ở tốc độ 0.26 - 0.30 (tự co giãn theo độ rộng chai)
-BASE_LEAVE_TIME = 0.72           # Thời gian rẽ rời line để lệch ngang ~22-25cm (né đủ bề rộng xe + chai)
-BASE_PASS_TIME = 1.05            # Thời gian chạy song song vượt hết thân chai (~40cm)
-BASE_RETURN_TIME = 0.78          # Thời gian bẻ lái quay ngược về đường chính
-MAX_RETURN_SEARCH_TIME = 2.6     # Giới hạn tối đa lúc quay về tìm lại line
-ALIGN_TIME = 0.32                # Chỉnh thẳng đầu xe khi vừa chạm lại vạch đen
+MIN_LEAVE_TURN_TIME = 0.38       # Thời gian xoay tối thiểu khi rời line (~45°)
+MAX_LEAVE_TURN_TIME = 0.62       # Giới hạn xoay tối đa (dù camera vẫn thấy chai)
+LEAVE_FWD_TIME = 0.48            # Thời gian chạy thẳng chéo ra ngang để thoát bề rộng chai + xe
+STRAIGHTEN_RATIO = 0.92          # Tỉ lệ thời gian trả lái song song so với góc vừa xoay ở pha rời line
+MIN_PASS_TIME = 0.75             # Thời gian tối thiểu chạy thẳng song song vượt thân chai
+MAX_PASS_TIME = 1.60             # Giới hạn tối đa nếu siêu âm phía chai vẫn báo gần
+TAIL_CLEAR_TIME = 0.28           # Cộng thêm sau khi siêu âm thấy đã qua chai để đuôi xe vượt hẳn
+RETURN_TURN_TIME = 0.45          # Thời gian xoay ngược hướng vào đường chính (~45°)
+MAX_RETURN_SEARCH_TIME = 2.60    # Thời gian tối đa đi chéo tìm lại vạch đen
+MIN_ALIGN_TIME = 0.24            # Thời gian tối thiểu nắn đầu xe thẳng dọc theo line (tránh thoát sớm)
+MAX_ALIGN_TIME = 0.55            # Giới hạn tối đa pha nắn thẳng
+AVOID_COOLDOWN = 1.50            # Thời gian nghỉ sau khi né xong trước khi cho phép kích hoạt né mới
 
-LOOP_DELAY = 0.005               # ~200 Hz vòng điều khiển
+LOOP_DELAY = 0.005               # ~200 Hz vòng điều khiển chính
 PRINT_INTERVAL = 0.10
 OLED_INTERVAL = 0.15
 
-# ==================== 4. CẤU HÌNH CHÂN GPIO (ĐỒNG BỘ SCHEMATIC 2 LỚP) ====================
+# ==================== 4. CẤU HÌNH CHÂN GPIO (ĐỒNG BỘ lio.py & hc.py) ====================
 # Dò line 3 mắt
 LINE_L = DigitalInputDevice(10, pull_up=None, active_state=True)  # Pin 19
 LINE_C = DigitalInputDevice(9, pull_up=None, active_state=True)   # Pin 21
 LINE_R = DigitalInputDevice(11, pull_up=None, active_state=True)  # Pin 23
 
-# Cảm biến siêu âm Trái (U_US1) & Phải (U_US2)
+# Cảm biến siêu âm Trái (U_US1) & Phải (U_US2) gắn vuông góc 2 bên hông
 TRIG_L = DigitalOutputDevice(17, initial_value=False)             # Pin 11
 ECHO_L = DigitalInputDevice(27, pull_up=None, active_state=True)  # Pin 13
 TRIG_R = DigitalOutputDevice(23, initial_value=False)             # Pin 16
@@ -117,12 +136,15 @@ oled_lock = threading.Lock()
 cam_state = {
     "ready": False,
     "bottle_found": False,
-    "bottle_cx": 0.5,        # Tâm ngang chai (0.0 = mép trái, 1.0 = mép phải)
-    "bottle_w": 0.0,         # Tỉ lệ bề rộng chai / khung ảnh
-    "bottle_h": 0.0,         # Tỉ lệ chiều cao chai / khung ảnh
+    "bottle_cx": 0.5,
+    "bottle_xmin": 0.5,
+    "bottle_xmax": 0.5,
+    "bottle_w": 0.0,
+    "bottle_h": 0.0,
     "bottle_conf": 0.0,
     "fps": 0.0,
     "confirm_count": 0,
+    "reset_req": False,
 }
 
 oled_state = {
@@ -170,8 +192,8 @@ def read_line():
     return (val_l, val_c, val_r), (raw_l, raw_c, raw_r)
 
 
-def get_distance(trig_dev, echo_dev, timeout_s=0.016):
-    """Đo khoảng cách HC-SR04 (cm). Trả về None nếu vượt tầm hoặc timeout."""
+def get_distance(trig_dev, echo_dev, timeout_s=0.018):
+    """Đo khoảng cách HC-SR04 (cm). Trả về None nếu vượt tầm hoặc mất Echo."""
     trig_dev.on()
     time.sleep(0.00001)
     trig_dev.off()
@@ -195,13 +217,13 @@ def get_distance(trig_dev, echo_dev, timeout_s=0.016):
 
 
 def measure_side_median(trig_dev, echo_dev, samples=3):
-    """Đo trung vị 3 lần khi đứng kiểm tra 2 bên trái/phải để chọn hướng né chính xác."""
+    """Đo trung vị 3 mẫu khi đứng kiểm tra 2 bên trái/phải để chọn hướng né chính xác."""
     vals = []
     for _ in range(samples):
         d = get_distance(trig_dev, echo_dev)
         if d is not None:
             vals.append(d)
-        time.sleep(0.025)
+        time.sleep(0.03)
     if not vals:
         return 200.0  # Không có vật cản trong tầm đo -> coi như rất thoáng
     vals.sort()
@@ -242,11 +264,18 @@ def release_motors():
     AIN1_R.off(); AIN2_R.off(); PWMA_R.value = 0
 
 
-# ==================== 7. LUỒNG CAMERA + AI NHẸ NHẤT (TFLite INT8) ====================
+def turn_speeds(direction, outer=AVOID_TURN_OUTER, inner=AVOID_TURN_INNER):
+    """direction < 0: xoay TRÁI | direction > 0: xoay PHẢI."""
+    if direction < 0:
+        return inner, outer
+    return outer, inner
+
+
+# ==================== 7. LUỒNG CAMERA + AI NHẬN CHAI NƯỚC (TIẾT KIỆM ĐIỆN & LỌC CHUẨN) ====================
 def ensure_model_downloaded():
     os.makedirs(MODEL_DIR, exist_ok=True)
     if not os.path.exists(MODEL_PATH):
-        print(f"[AI] Đang tải model nhẹ EfficientDet-Lite0 INT8 (~4.4MB) về {MODEL_PATH}...")
+        print(f"[AI] Đang tải model EfficientDet-Lite0 RPi (~4.5MB) về {MODEL_PATH}...")
         urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
         print("[AI] Tải model thành công!")
 
@@ -260,7 +289,7 @@ def create_tflite_interpreter(model_path):
         except ImportError:
             from tensorflow.lite.python.interpreter import Interpreter
 
-    interpreter = Interpreter(model_path=model_path, num_threads=3)
+    interpreter = Interpreter(model_path=model_path, num_threads=AI_THREADS)
     interpreter.allocate_tensors()
     return interpreter
 
@@ -276,9 +305,9 @@ def get_dequant_tensor(interpreter, det):
 
 
 def parse_tflite_detections(interpreter, output_details):
-    """Tự động map & giải lượng tử 4 tensor đầu ra (boxes, classes, scores, count) của TFLite."""
+    """Phân tách an toàn boxes / classes / scores từ 4 tensor đầu ra của TFLite."""
     boxes = classes = scores = None
-    candidates_1d = []
+    cands = []
 
     for det in output_details:
         flat = get_dequant_tensor(interpreter, det)
@@ -289,48 +318,92 @@ def parse_tflite_detections(interpreter, output_details):
         elif flat.ndim == 0 or flat.size == 1:
             continue
         elif flat.ndim == 1:
-            if "score" in name or name.endswith(":1"):
+            if "score" in name:
                 scores = flat
-            elif "class" in name or "categor" in name or name.endswith(":2"):
+            elif "class" in name or "categor" in name:
                 classes = flat
             else:
-                candidates_1d.append(flat)
+                cands.append(flat)
 
-    if (scores is None or classes is None) and len(candidates_1d) >= 2:
-        c0, c1 = candidates_1d[0], candidates_1d[1]
+    if (scores is None or classes is None) and len(cands) >= 2:
+        c0, c1 = cands[0], cands[1]
         c0_is_int = bool(np.allclose(c0, np.round(c0), atol=1e-4))
         c1_is_int = bool(np.allclose(c1, np.round(c1), atol=1e-4))
+        c0_in_01 = bool(np.min(c0) >= -0.05 and np.max(c0) <= 1.05)
+        c1_in_01 = bool(np.min(c1) >= -0.05 and np.max(c1) <= 1.05)
+
         if c0_is_int and not c1_is_int:
             classes, scores = c0, c1
         elif c1_is_int and not c0_is_int:
             scores, classes = c0, c1
-        elif np.max(c0) <= 1.01 and np.max(c1) > 1.01:
+        elif c0_in_01 and not c1_in_01:
             scores, classes = c0, c1
+        elif c1_in_01 and not c0_in_01:
+            classes, scores = c0, c1
         else:
             classes, scores = c0, c1
 
     return boxes, classes, scores
 
 
+def compute_iou(box_a, box_b):
+    y1 = max(box_a[0], box_b[0])
+    x1 = max(box_a[1], box_b[1])
+    y2 = min(box_a[2], box_b[2])
+    x2 = min(box_a[3], box_b[3])
+    inter = max(0.0, y2 - y1) * max(0.0, x2 - x1)
+    if inter <= 0.0:
+        return 0.0
+    area_a = max(0.0, box_a[2] - box_a[0]) * max(0.0, box_a[3] - box_a[1])
+    area_b = max(0.0, box_b[2] - box_b[0]) * max(0.0, box_b[3] - box_b[1])
+    return inter / max(1e-6, area_a + area_b - inter)
+
+
+def letterbox_image(img, target_w, target_h):
+    h, w = img.shape[:2]
+    scale = min(target_w / float(w), target_h / float(h))
+    new_w = int(round(w * scale))
+    new_h = int(round(h * scale))
+    pad_x = (target_w - new_w) // 2
+    pad_y = (target_h - new_h) // 2
+
+    canvas_img = np.full((target_h, target_w, 3), 114, dtype=np.uint8)
+    canvas_img[pad_y:pad_y + new_h, pad_x:pad_x + new_w] = cv2.resize(img, (new_w, new_h))
+    return canvas_img, (pad_x, pad_y, new_w, new_h)
+
+
+def unletterbox_box(box, in_w, in_h, pad_info):
+    pad_x, pad_y, new_w, new_h = pad_info
+    ymin, xmin, ymax, xmax = box
+    ymin = (ymin * in_h - pad_y) / float(new_h)
+    ymax = (ymax * in_h - pad_y) / float(new_h)
+    xmin = (xmin * in_w - pad_x) / float(new_w)
+    xmax = (xmax * in_w - pad_x) / float(new_w)
+    return np.clip([ymin, xmin, ymax, xmax], 0.0, 1.0)
+
+
 def open_camera():
-    """Ưu tiên Camera CSI (picamera2), tự fallback sang Webcam USB (OpenCV)."""
+    """Ưu tiên Camera CSI (picamera2) chế độ tiết kiệm điện, fallback sang Webcam USB."""
     try:
         from picamera2 import Picamera2
 
         picam2 = Picamera2()
         cfg = picam2.create_preview_configuration(
-            main={"size": (CAM_WIDTH, CAM_HEIGHT), "format": "RGB888"}
+            main={"size": (CAM_WIDTH, CAM_HEIGHT), "format": "RGB888"},
+            controls={"FrameRate": CAM_FPS},
+            buffer_count=2,
         )
         picam2.configure(cfg)
         picam2.start()
         time.sleep(0.5)
-        print("[CAM] Đã mở Camera CSI (picamera2).")
+        print(f"[CAM] Đã mở Camera CSI (picamera2) {CAM_WIDTH}x{CAM_HEIGHT} @ {CAM_FPS}fps.")
         return "picamera2", picam2
     except Exception as e:
         print(f"[CAM] Không dùng được picamera2 ({e}) -> Chuyển sang Webcam USB OpenCV...")
         cap = cv2.VideoCapture(0)
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAM_WIDTH)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAM_HEIGHT)
+        cap.set(cv2.CAP_PROP_FPS, CAM_FPS)
         if not cap.isOpened():
             raise RuntimeError("Không mở được cả Camera CSI lẫn Webcam USB!")
         print("[CAM] Đã mở Webcam USB (OpenCV).")
@@ -338,7 +411,7 @@ def open_camera():
 
 
 def camera_ai_worker():
-    """Luồng nền nhận diện chai nước bằng EfficientDet-Lite0 INT8 (không làm trễ vòng dò line)."""
+    """Luồng nền nhận diện chai nước (ID 43), letterbox + lọc xung đột + NMS + tiết kiệm điện."""
     try:
         ensure_model_downloaded()
         interpreter = create_tflite_interpreter(MODEL_PATH)
@@ -356,23 +429,34 @@ def camera_ai_worker():
     with cam_lock:
         cam_state["ready"] = True
 
+    min_frame_dt = 1.0 / TARGET_AI_FPS if TARGET_AI_FPS > 0 else 0.0
     prev_t = time.monotonic()
     confirm_count = 0
 
     try:
         while not stop_event.is_set():
+            loop_t0 = time.monotonic()
+
+            with cam_lock:
+                if cam_state["reset_req"]:
+                    confirm_count = 0
+                    cam_state["reset_req"] = False
+
             if cam_type == "picamera2":
-                # picamera2 'RGB888' xuất thứ tự BGR -> đổi sang RGB cho TFLite
                 bgr = cam_obj.capture_array()
-                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             else:
                 ret, bgr = cam_obj.read()
                 if not ret or bgr is None:
                     time.sleep(0.02)
                     continue
-                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
 
-            resized = cv2.resize(rgb, (in_w, in_h))
+            if CAM_FLIP_180:
+                bgr = cv2.rotate(bgr, cv2.ROTATE_180)
+
+            h, w = bgr.shape[:2]
+            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+            resized, pad_info = letterbox_image(rgb, in_w, in_h)
+
             if in_dtype == np.float32:
                 inp = (np.expand_dims(resized, axis=0).astype(np.float32) - 127.5) / 127.5
             else:
@@ -382,46 +466,97 @@ def camera_ai_worker():
             interpreter.invoke()
             boxes, classes, scores = parse_tflite_detections(interpreter, output_details)
 
-            best_bottle = None
+            raw_bottles = []
+            other_objs = []
             if boxes is not None and classes is not None and scores is not None:
+                boxes = boxes.copy()
                 if boxes.size > 0 and np.max(boxes) > 2.0:
-                    boxes = boxes / float(in_w)
+                    boxes[:, [0, 2]] /= float(in_h)
+                    boxes[:, [1, 3]] /= float(in_w)
+
                 for i in range(len(scores)):
                     score = float(scores[i])
+                    if score < min(BOTTLE_CONF_THRESH, OTHER_CONFLICT_THRESH):
+                        continue
                     cls_id = int(round(float(classes[i])))
-                    if cls_id in BOTTLE_CLASS_IDS and score >= BOTTLE_CONF_THRESH:
-                        ymin, xmin, ymax, xmax = boxes[i]
-                        cx = float((xmin + xmax) * 0.5)
-                        bw = float(max(0.0, xmax - xmin))
-                        bh = float(max(0.0, ymax - ymin))
-                        # Chỉ quan tâm chai nước nằm trong hành lang trước mũi xe
-                        if BOTTLE_CENTER_MIN_X <= cx <= BOTTLE_CENTER_MAX_X:
-                            if best_bottle is None or bh > best_bottle["h"]:
-                                best_bottle = {"cx": cx, "w": bw, "h": bh, "conf": score}
+                    box = unletterbox_box(boxes[i], in_w, in_h, pad_info)
+                    if cls_id in BOTTLE_IDS:
+                        if score >= BOTTLE_CONF_THRESH:
+                            raw_bottles.append((score, box))
+                    elif score >= OTHER_CONFLICT_THRESH:
+                        other_objs.append((score, cls_id, box))
+
+            filtered_bottles = []
+            for score, box in sorted(raw_bottles, key=lambda x: x[0], reverse=True):
+                ymin, xmin, ymax, xmax = box
+                bw = float(xmax - xmin)
+                bh = float(ymax - ymin)
+                if bw < 0.025 or bh < 0.05:
+                    continue
+                aspect_hw = (bh * h) / max(1.0, bw * w)
+                if not (MIN_ASPECT_HW <= aspect_hw <= MAX_ASPECT_HW):
+                    continue
+                if any(
+                    compute_iou(box, obox) >= CONFLICT_IOU_THRESH and osc >= (score - 0.15)
+                    for osc, _, obox in other_objs
+                ):
+                    continue
+                if any(compute_iou(box, kb) >= NMS_IOU_THRESH for _, kb in filtered_bottles):
+                    continue
+                filtered_bottles.append((score, box))
+
+            # Chọn chai nước lớn nhất nằm trong hành lang trước mặt (hoặc bất kỳ để theo dõi lúc xoay)
+            best_in_zone = None
+            best_any = None
+            for score, box in filtered_bottles:
+                ymin, xmin, ymax, xmax = box
+                cx = float((xmin + xmax) * 0.5)
+                bw = float(xmax - xmin)
+                bh = float(ymax - ymin)
+                info = {
+                    "cx": cx,
+                    "xmin": float(xmin),
+                    "xmax": float(xmax),
+                    "w": bw,
+                    "h": bh,
+                    "conf": score,
+                }
+                if best_any is None or bh > best_any["h"]:
+                    best_any = info
+                if BOTTLE_CENTER_MIN_X <= cx <= BOTTLE_CENTER_MAX_X:
+                    if best_in_zone is None or bh > best_in_zone["h"]:
+                        best_in_zone = info
 
             now = time.monotonic()
             fps = 1.0 / max(0.001, now - prev_t)
             prev_t = now
 
-            if best_bottle is not None:
-                confirm_count = min(confirm_count + 1, 10)
+            if best_in_zone is not None:
+                confirm_count = min(confirm_count + 1, 6)
             else:
                 confirm_count = max(0, confirm_count - 1)
 
+            chosen = best_in_zone if best_in_zone is not None else best_any
             with cam_lock:
                 cam_state["fps"] = fps
                 cam_state["confirm_count"] = confirm_count
-                if best_bottle is not None:
-                    cam_state["bottle_found"] = True
-                    cam_state["bottle_cx"] = best_bottle["cx"]
-                    cam_state["bottle_w"] = best_bottle["w"]
-                    cam_state["bottle_h"] = best_bottle["h"]
-                    cam_state["bottle_conf"] = best_bottle["conf"]
+                if chosen is not None:
+                    cam_state["bottle_found"] = best_in_zone is not None
+                    cam_state["bottle_cx"] = chosen["cx"]
+                    cam_state["bottle_xmin"] = chosen["xmin"]
+                    cam_state["bottle_xmax"] = chosen["xmax"]
+                    cam_state["bottle_w"] = chosen["w"]
+                    cam_state["bottle_h"] = chosen["h"]
+                    cam_state["bottle_conf"] = chosen["conf"]
                 else:
                     cam_state["bottle_found"] = False
                     cam_state["bottle_w"] = 0.0
                     cam_state["bottle_h"] = 0.0
                     cam_state["bottle_conf"] = 0.0
+
+            sleep_s = min_frame_dt - (time.monotonic() - loop_t0)
+            if sleep_s > 0:
+                stop_event.wait(sleep_s)
     finally:
         if cam_type == "picamera2":
             cam_obj.stop()
@@ -433,7 +568,7 @@ def camera_ai_worker():
 def draw_oled(snap):
     with canvas(device) as draw:
         draw.rectangle(device.bounding_box, outline="white", fill="black")
-        title = "CHAI NUOC!" if snap["bottle"] else "LINE+CAM+US 4WD"
+        title = "PHAT HIEN CHAI!" if snap["bottle"] else "LINE+CAM+US 4WD"
         draw.text((6, 2), title, fill="white")
         draw.line((0, 13, 128, 13), fill="white")
 
@@ -447,7 +582,7 @@ def draw_oled(snap):
         draw.rectangle((54, 17, 74, 31), outline="white", fill="white" if snap["val_r"] else "black")
         draw.text((61, 19), "R", fill="black" if snap["val_r"] else "white")
 
-        # Siêu âm Trái / Phải
+        # Siêu âm Trái / Phải vuông góc
         dl = f"{snap['dist_l']:.0f}" if snap["dist_l"] is not None else "--"
         dr = f"{snap['dist_r']:.0f}" if snap["dist_r"] is not None else "--"
         draw.text((78, 18), f"L:{dl}", fill="white")
@@ -468,44 +603,27 @@ def oled_worker():
         stop_event.wait(OLED_INTERVAL)
 
 
-# ==================== 9. TÍNH TOÁN QUỸ ĐẠO NÉ THEO KÍCH THƯỚC CHAI NƯỚC ====================
-def compute_bottle_avoid_profile(bottle_w_ratio):
-    """
-    Tính hệ số co giãn quỹ đạo né (scale) dựa trên kích thước chai nước:
-      - Chai 500ml (~7.5cm, w_ratio ~0.12-0.18) -> scale = 1.0
-      - Chai lớn 1.5L (~10cm, w_ratio ~0.25-0.35) -> scale tự tăng tới 1.35
-    Đảm bảo xe rời line đủ khoảng trống = (ROBOT_WIDTH_CM/2 + bottle_w/2 + lề an toàn)
-    và đi vượt hết thân chai + chiều dài xe trước khi quay lại line chính.
-    """
-    est_bottle_cm = clamp(BOTTLE_BASE_WIDTH_CM * (bottle_w_ratio / 0.15), 6.5, 14.0)
-    lateral_need_cm = (ROBOT_WIDTH_CM * 0.5) + (est_bottle_cm * 0.5) + 9.0
-    base_lateral_cm = (ROBOT_WIDTH_CM * 0.5) + (BOTTLE_BASE_WIDTH_CM * 0.5) + 9.0
-    scale = clamp(lateral_need_cm / base_lateral_cm, 0.95, 1.38)
-
-    leave_t = BASE_LEAVE_TIME * scale
-    pass_t = BASE_PASS_TIME * scale
-    return_t = BASE_RETURN_TIME * scale
-    return leave_t, pass_t, return_t, est_bottle_cm
-
-
-# ==================== 10. VÒNG ĐIỀU KHIỂN CHÍNH (LINE + CAM + HC-SR04) ====================
+# ==================== 9. VÒNG ĐIỀU KHIỂN CHÍNH (FSM 7 PHA NÉ CHAI + DÒ LINE) ====================
 cam_thread = threading.Thread(target=camera_ai_worker, daemon=True)
 oled_thread = threading.Thread(target=oled_worker, daemon=True)
 cam_thread.start()
 oled_thread.start()
 
-print("Khởi chạy: Dò Line 3 mắt + Camera TFLite (né chai nước) + 2x HC-SR04 + OLED...")
+print("Khởi chạy: Dò Line 3 mắt (lio) + 2x HC-SR04 Trái/Phải (hc) + Camera AI TFLite (chai nước) + OLED...")
 print("Nhấn Ctrl+C để dừng an toàn.\n")
 
-# Trạng thái FSM
-mode = "FOLLOW_LINE"   # FOLLOW_LINE | AVOID_CHECK | AVOID_BLOCKED | AVOID_LEAVE | AVOID_PASS | AVOID_RETURN | AVOID_ALIGN
+# Các trạng thái FSM:
+# FOLLOW_LINE | AVOID_CHECK | AVOID_BLOCKED
+# AVOID_LEAVE_TURN -> AVOID_LEAVE_FWD -> AVOID_STRAIGHTEN -> AVOID_PASS
+# -> AVOID_RETURN_TURN -> AVOID_RETURN_SEARCH -> AVOID_ALIGN -> FOLLOW_LINE
+mode = "FOLLOW_LINE"
 mode_start = time.monotonic()
 
-avoid_dir = -1         # -1: né sang TRÁI, +1: né sang PHẢI
-leave_dur = BASE_LEAVE_TIME
-pass_dur = BASE_PASS_TIME
-return_dur = BASE_RETURN_TIME
-est_bottle_cm = BOTTLE_BASE_WIDTH_CM
+avoid_dir = -1               # -1: né sang TRÁI, +1: né sang PHẢI
+actual_leave_turn_t = MIN_LEAVE_TURN_TIME
+saw_bottle_beside = False
+bottle_cleared_at = None
+avoid_cooldown_until = 0.0
 
 last_dir = 0
 lost_since = None
@@ -525,7 +643,7 @@ try:
         any_line = (val_l == 1) or (val_c == 1) or (val_r == 1)
         use_brake = False
 
-        # Đọc luân phiên 2 cảm biến siêu âm Trái / Phải theo chu kỳ 50ms
+        # Đọc luân phiên 2 cảm biến HC-SR04 Trái / Phải vuông góc (tránh nhiễu chéo)
         if (now - last_us_time) >= US_INTERVAL:
             if read_left_next:
                 dist_l = get_distance(TRIG_L, ECHO_L)
@@ -534,42 +652,33 @@ try:
             read_left_next = not read_left_next
             last_us_time = now
 
-        # Lấy ảnh chụp trạng thái từ luồng Camera AI
         with cam_lock:
             bottle_found = cam_state["bottle_found"]
             bottle_cx = cam_state["bottle_cx"]
-            bottle_w = cam_state["bottle_w"]
             bottle_h = cam_state["bottle_h"]
             bottle_conf = cam_state["bottle_conf"]
             bottle_confirm = cam_state["confirm_count"]
             cam_fps = cam_state["fps"]
 
-        # Điều kiện phát hiện chai nước đủ gần cần né:
-        #   - Cam xác nhận 'bottle' >= 2 khung hình liên tiếp VÀ
-        #   - Chai đủ lớn trên ảnh (>= 24% chiều cao) HOẶC siêu âm thấy vật gần <= 25cm
-        us_front_close = (
-            (dist_l is not None and dist_l <= FRONT_CLOSE_CM)
-            or (dist_r is not None and dist_r <= FRONT_CLOSE_CM)
-        )
+        # Chỉ dùng Camera phía trước để kích hoạt né (vì 2 HC-SR04 gắn vuông góc 2 bên hông)
         bottle_too_close = (
-            bottle_found
+            now >= avoid_cooldown_until
+            and bottle_found
             and bottle_confirm >= BOTTLE_CONFIRM_FRAMES
-            and (bottle_h >= BOTTLE_TRIGGER_H_RATIO or us_front_close)
+            and bottle_h >= BOTTLE_TRIGGER_H_RATIO
         )
 
         # ==================== MÁY TRẠNG THÁI (FSM) ====================
         if mode == "FOLLOW_LINE":
             if bottle_too_close:
-                # Dừng lại 0.25s để đo siêu âm 2 bên chọn hướng né an toàn nhất
                 stop_all()
-                leave_dur, pass_dur, return_dur, est_bottle_cm = compute_bottle_avoid_profile(bottle_w)
                 mode = "AVOID_CHECK"
                 mode_start = now
                 speed_l, speed_r = 0.0, 0.0
                 use_brake = True
-                status_text = f"CHAI {est_bottle_cm:.0f}cm->CHECK"
+                status_text = "THAY CHAI->CHECK"
             else:
-                # Chạy dò line 3 mắt tiêu chuẩn (tịnh tiến lệch mượt, không xoay 360°)
+                # Dò line 3 mắt tiêu chuẩn (đồng bộ lio.py)
                 if line_state == (0, 1, 0):
                     lost_since = None
                     all_black_since = None
@@ -640,130 +749,188 @@ try:
                         status_text = "MAT LINE -> DUNG"
 
         elif mode == "AVOID_CHECK":
-            # Đứng yên đo chính xác 2 cảm biến HC-SR04 Trái & Phải xem bên nào trống vật cản
+            # Đứng yên 0.15s cho hết quán tính rồi đo trung vị 2 HC-SR04 Trái & Phải
             stop_all()
-            d_left = measure_side_median(TRIG_L, ECHO_L, samples=3)
-            d_right = measure_side_median(TRIG_R, ECHO_R, samples=3)
-            dist_l, dist_r = d_left, d_right
-
-            left_clear = d_left >= SIDE_CLEAR_CM
-            right_clear = d_right >= SIDE_CLEAR_CM
-
-            if not left_clear and not right_clear:
-                mode = "AVOID_BLOCKED"
-                mode_start = now
+            if (now - mode_start) < 0.15:
                 speed_l, speed_r = 0.0, 0.0
                 use_brake = True
-                status_text = "BI CHAN 2 BEN!"
+                status_text = "PHANH KIEM TRA..."
             else:
-                if left_clear and not right_clear:
-                    avoid_dir = -1  # Trái trống, phải vướng -> né sang Trái
-                elif right_clear and not left_clear:
-                    avoid_dir = 1   # Phải trống, trái vướng -> né sang Phải
-                else:
-                    # Cả 2 bên đều trống: ưu tiên bên thoáng hơn; nếu tương đương thì né ngược phía chai lệch
-                    if abs(d_left - d_right) > 12.0:
-                        avoid_dir = -1 if d_left > d_right else 1
-                    else:
-                        avoid_dir = -1 if bottle_cx >= 0.5 else 1
+                d_left = measure_side_median(TRIG_L, ECHO_L, samples=3)
+                d_right = measure_side_median(TRIG_R, ECHO_R, samples=3)
+                dist_l, dist_r = d_left, d_right
 
-                mode = "AVOID_LEAVE"
-                mode_start = time.monotonic()
-                speed_l, speed_r = 0.0, 0.0
-                status_text = "NE <- TRAI" if avoid_dir < 0 else "NE -> PHAI"
+                left_clear = d_left >= SIDE_CLEAR_CM
+                right_clear = d_right >= SIDE_CLEAR_CM
+
+                if not left_clear and not right_clear:
+                    mode = "AVOID_BLOCKED"
+                    mode_start = time.monotonic()
+                    speed_l, speed_r = 0.0, 0.0
+                    use_brake = True
+                    status_text = "BI CHAN 2 BEN!"
+                else:
+                    if left_clear and not right_clear:
+                        avoid_dir = -1
+                    elif right_clear and not left_clear:
+                        avoid_dir = 1
+                    else:
+                        if abs(d_left - d_right) > 15.0:
+                            avoid_dir = -1 if d_left > d_right else 1
+                        else:
+                            avoid_dir = -1 if bottle_cx >= 0.5 else 1
+
+                    actual_leave_turn_t = MIN_LEAVE_TURN_TIME
+                    saw_bottle_beside = False
+                    bottle_cleared_at = None
+                    mode = "AVOID_LEAVE_TURN"
+                    mode_start = time.monotonic()
+                    speed_l, speed_r = turn_speeds(avoid_dir)
+                    status_text = "1.RE <- TRAI" if avoid_dir < 0 else "1.RE -> PHAI"
 
         elif mode == "AVOID_BLOCKED":
-            # Cả 2 bên đều có vật cản -> đứng chờ an toàn, cứ 0.5s đo lại 1 lần
+            # Cả 2 bên hông đều vướng -> đứng chờ. Nếu chai đã được nhấc đi -> chạy tiếp FOLLOW_LINE
             speed_l, speed_r = 0.0, 0.0
             use_brake = True
             status_text = "CHO DUONG TRONG"
             if (now - mode_start) >= 0.5:
-                mode = "AVOID_CHECK"
-                mode_start = now
+                if not bottle_found and bottle_confirm == 0:
+                    mode = "FOLLOW_LINE"
+                    mode_start = now
+                    status_text = "CHAI DA HET->DI"
+                else:
+                    mode = "AVOID_CHECK"
+                    mode_start = now
 
-        elif mode == "AVOID_LEAVE":
-            # GĐ1: Rời khỏi line sang bên trống (avoid_dir) đủ khoảng rộng của chai nước + xe
+        elif mode == "AVOID_LEAVE_TURN":
+            # PHA 1: Xoay ~45-55° sang bên trống. Kết hợp Camera: xoay ít nhất MIN_LEAVE_TURN_TIME,
+            # dừng sớm khi chai đã trượt khỏi hành lang giữa hoặc chạm MAX_LEAVE_TURN_TIME.
             elapsed = now - mode_start
-            # Kiểm tra an toàn siêu âm bên đang né: nếu bất ngờ có vật sát <= 14cm thì dừng kiểm tra lại
+            bottle_still_in_front = bottle_found and (bottle_h >= BOTTLE_TRIGGER_H_RATIO * 0.7)
+            if elapsed >= MAX_LEAVE_TURN_TIME or (elapsed >= MIN_LEAVE_TURN_TIME and not bottle_still_in_front):
+                actual_leave_turn_t = elapsed
+                mode = "AVOID_LEAVE_FWD"
+                mode_start = now
+                speed_l, speed_r = AVOID_SPEED, AVOID_SPEED
+                status_text = "2.DI NGANG RA"
+            else:
+                speed_l, speed_r = turn_speeds(avoid_dir)
+                status_text = "1.RE <- TRAI" if avoid_dir < 0 else "1.RE -> PHAI"
+
+        elif mode == "AVOID_LEAVE_FWD":
+            # PHA 2: Đi thẳng chéo ra ngang để thoát bề rộng chai nước + xe
+            elapsed = now - mode_start
             side_d = dist_l if avoid_dir < 0 else dist_r
-            if side_d is not None and side_d <= 14.0:
+            if side_d is not None and side_d <= SIDE_DANGER_CM:
                 mode = "AVOID_BLOCKED"
                 mode_start = now
                 speed_l, speed_r = 0.0, 0.0
                 use_brake = True
-                status_text = "VAT CAN BEN HONG!"
-            elif elapsed < leave_dur:
-                if avoid_dir < 0:
-                    speed_l, speed_r = AVOID_TURN_INNER, AVOID_TURN_OUTER
-                    status_text = "ROI LINE <- TRAI"
-                else:
-                    speed_l, speed_r = AVOID_TURN_OUTER, AVOID_TURN_INNER
-                    status_text = "ROI LINE -> PHAI"
+                status_text = "TUONG BEN HONG!"
+            elif elapsed >= LEAVE_FWD_TIME:
+                mode = "AVOID_STRAIGHTEN"
+                mode_start = now
+                speed_l, speed_r = turn_speeds(-avoid_dir)
+                status_text = "3.TRA LAI THANG"
             else:
+                speed_l, speed_r = AVOID_SPEED, AVOID_SPEED
+                status_text = "2.DI NGANG RA"
+
+        elif mode == "AVOID_STRAIGHTEN":
+            # PHA 3: Trả lái ngược lại đúng góc vừa xoay để thân xe song song lại với vạch đen
+            elapsed = now - mode_start
+            straighten_t = actual_leave_turn_t * STRAIGHTEN_RATIO
+            if elapsed >= straighten_t:
                 mode = "AVOID_PASS"
                 mode_start = now
+                saw_bottle_beside = False
+                bottle_cleared_at = None
                 speed_l, speed_r = AVOID_SPEED, AVOID_SPEED
-                status_text = "VUOT CHAI NUOC"
+                status_text = "4.DI THANG VUOT"
+            else:
+                speed_l, speed_r = turn_speeds(-avoid_dir)
+                status_text = "3.TRA LAI THANG"
 
         elif mode == "AVOID_PASS":
-            # GĐ2: Chạy thẳng song song vượt qua hết thân chai nước
+            # PHA 4: Chạy thẳng song song vượt qua chai nước.
+            # Tận dụng HC-SR04 vuông góc ở phía bên chai (né Trái -> đọc Phải; né Phải -> đọc Trái).
             elapsed = now - mode_start
             speed_l, speed_r = AVOID_SPEED, AVOID_SPEED
-            status_text = "VUOT CHAI NUOC"
+            status_text = "4.DI THANG VUOT"
 
-            # Nếu phía bên đối diện (phía chai nước) siêu âm vẫn thấy vật rất gần -> cộng thêm chút thời gian vượt
             bottle_side_d = dist_r if avoid_dir < 0 else dist_l
-            still_beside_bottle = (bottle_side_d is not None and bottle_side_d <= 18.0)
+            still_beside = (bottle_side_d is not None and bottle_side_d <= BOTTLE_BESIDE_CM)
 
-            if elapsed >= pass_dur and (not still_beside_bottle or elapsed >= pass_dur + 0.55):
-                mode = "AVOID_RETURN"
+            if still_beside:
+                saw_bottle_beside = True
+                bottle_cleared_at = None
+            elif saw_bottle_beside and bottle_cleared_at is None:
+                bottle_cleared_at = now
+
+            # Đủ điều kiện qua chai khi:
+            # - Đã chạy tối thiểu MIN_PASS_TIME VÀ không còn thấy chai sát hông
+            # - Nếu trước đó siêu âm đã bắt được chai -> chạy thêm TAIL_CLEAR_TIME sau khi hết thấy chai
+            # - Hoặc chạm trần MAX_PASS_TIME
+            tail_done = (not saw_bottle_beside) or (
+                bottle_cleared_at is not None and (now - bottle_cleared_at) >= TAIL_CLEAR_TIME
+            )
+            if elapsed >= MAX_PASS_TIME or (elapsed >= MIN_PASS_TIME and not still_beside and tail_done):
+                mode = "AVOID_RETURN_TURN"
                 mode_start = now
+                speed_l, speed_r = turn_speeds(-avoid_dir)
+                status_text = "5.RE VE LINE"
 
-        elif mode == "AVOID_RETURN":
-            # GĐ3: Bẻ lái quay trở lại đường chính (-avoid_dir) cho đến khi 3 mắt bắt lại vạch đen
+        elif mode == "AVOID_RETURN_TURN":
+            # PHA 5: Xoay hướng quay ngược vào đường chính (-avoid_dir)
             elapsed = now - mode_start
-            if any_line and elapsed >= 0.20:
-                # Đã chạm lại vạch đen! Chuyển sang căn thẳng đầu xe về lại hướng đi chính
+            if any_line and elapsed >= 0.15:
                 mode = "AVOID_ALIGN"
                 mode_start = now
-                speed_l, speed_r = BASE_SPEED * 0.7, BASE_SPEED * 0.7
-                status_text = "DA BAT LAI LINE!"
-            elif elapsed < return_dur:
-                if avoid_dir < 0:
-                    # Đã né trái -> giờ bẻ phải quay về line
-                    speed_l, speed_r = AVOID_TURN_OUTER, AVOID_TURN_INNER
-                    status_text = "VE LINE -> PHAI"
-                else:
-                    # Đã né phải -> giờ bẻ trái quay về line
-                    speed_l, speed_r = AVOID_TURN_INNER, AVOID_TURN_OUTER
-                    status_text = "VE LINE <- TRAI"
-            elif elapsed < MAX_RETURN_SEARCH_TIME:
-                # Đã bẻ xong góc quay về -> tiến chéo chậm vào đường chính để 3 mắt đón line
-                speed_l, speed_r = AVOID_SPEED * 0.85, AVOID_SPEED * 0.85
-                status_text = "TIEN DON LINE..."
+                speed_l, speed_r = turn_speeds(avoid_dir)
+                status_text = "7.NAN THANG LINE"
+            elif elapsed >= RETURN_TURN_TIME:
+                mode = "AVOID_RETURN_SEARCH"
+                mode_start = now
+                speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
+                status_text = "6.DI NGANG VE"
             else:
-                # Quá thời gian quay về vẫn chưa thấy vạch -> dừng an toàn
+                speed_l, speed_r = turn_speeds(-avoid_dir)
+                status_text = "5.RE VE LINE"
+
+        elif mode == "AVOID_RETURN_SEARCH":
+            # PHA 6: Đi thẳng chậm tiến vào đường chính cho đến khi 3 mắt bắt lại vạch đen
+            elapsed = now - mode_start
+            if any_line:
+                mode = "AVOID_ALIGN"
+                mode_start = now
+                speed_l, speed_r = turn_speeds(avoid_dir)
+                status_text = "7.NAN THANG LINE"
+            elif elapsed < MAX_RETURN_SEARCH_TIME:
+                speed_l, speed_r = AVOID_SEARCH_SPEED, AVOID_SEARCH_SPEED
+                status_text = "6.DI NGANG VE"
+            else:
                 speed_l, speed_r = 0.0, 0.0
                 use_brake = True
                 status_text = "KO THAY LINE->DUNG"
 
         elif mode == "AVOID_ALIGN":
-            # GĐ4: Nắn đầu xe thẳng lại theo chiều chạy cũ rồi trả về chế độ dò line
+            # PHA 7: Nắn đầu xe thẳng dọc theo line (giữ tối thiểu MIN_ALIGN_TIME để không lao cắt qua line)
             elapsed = now - mode_start
-            if line_state == (0, 1, 0) or elapsed >= ALIGN_TIME:
+            if elapsed >= MAX_ALIGN_TIME or (elapsed >= MIN_ALIGN_TIME and line_state == (0, 1, 0)):
                 mode = "FOLLOW_LINE"
+                mode_start = now
                 lost_since = None
                 all_black_since = None
                 last_dir = 0
+                avoid_cooldown_until = now + AVOID_COOLDOWN
+                with cam_lock:
+                    cam_state["reset_req"] = True
+                    cam_state["confirm_count"] = 0
                 speed_l, speed_r = BASE_SPEED, BASE_SPEED
-                status_text = "HOAN TAT NE CHAI"
+                status_text = "VE DUNG LINE!"
             else:
-                # Nắn ngược nhẹ về hướng thẳng dọc theo line
-                if avoid_dir < 0:
-                    speed_l, speed_r = DRIFT_SOFT_INNER, DRIFT_SOFT_OUTER
-                else:
-                    speed_l, speed_r = DRIFT_SOFT_OUTER, DRIFT_SOFT_INNER
-                status_text = "CAN THANG LINE"
+                speed_l, speed_r = turn_speeds(avoid_dir, outer=0.30, inner=-0.08)
+                status_text = "7.NAN THANG LINE"
 
         set_motors(speed_l, speed_r, brake=use_brake)
 
@@ -783,8 +950,8 @@ try:
             dr_s = f"{dist_r:5.1f}" if dist_r is not None else "  ---"
             b_s = f"CHAI({bottle_conf:.2f},h={bottle_h:.2f})" if bottle_found else "khong"
             print(
-                f"[{mode:12s}] LINE:{val_l}{val_c}{val_r} | US L:{dl_s} R:{dr_s}cm | "
-                f"CAM({cam_fps:4.1f}fps):{b_s:20s} | {status_text:18s}   ",
+                f"[{mode:19s}] L:{val_l}{val_c}{val_r} | US L:{dl_s} R:{dr_s}cm | "
+                f"CAM({cam_fps:3.1f}fps):{b_s:19s} | {status_text:17s}  ",
                 end="\r",
             )
             last_print_time = now
