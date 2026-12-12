@@ -42,6 +42,9 @@
     nav: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>`,
     trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
     camera: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
+    coffee: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>`,
+    utensils: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg>`,
+    reception: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M5 20v-4a7 7 0 0 1 14 0v4"/><path d="M12 9V6"/><path d="M9 6h6"/></svg>`,
     backspace: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>`
   };
 
@@ -61,24 +64,34 @@
       lower.includes("networkerror") ||
       lower.includes("err_connection") ||
       lower.includes("load failed") ||
-      lower.includes("aborterror")
+      lower.includes("aborterror") ||
+      lower.includes("timeout")
     ) {
-      return "Không thể kết nối tới robot. Vui lòng kiểm tra mạng Wi-Fi hoặc đảm bảo máy chủ đang hoạt động.";
+      return "Hiện chưa thể kết nối tới robot. Vui lòng kiểm tra kết nối mạng và thử lại sau ít giây.";
     }
-    if (lower.includes("unexpected token") || lower.includes("json")) {
-      return "Dữ liệu phản hồi từ robot chưa đầy đủ. Vui lòng tải lại trang và thử lại.";
+    if (
+      lower.includes("unexpected token") ||
+      lower.includes("json") ||
+      lower.includes("typeerror") ||
+      lower.includes("referenceerror") ||
+      lower.includes("syntaxerror") ||
+      lower.includes("undefined") ||
+      lower.includes("null")
+    ) {
+      return "Hệ thống đang cập nhật dữ liệu. Vui lòng thử lại sau ít giây.";
     }
-    if (/\b(400|401|403|404|405|408|500|502|503|504)\b/.test(lower) || lower.startsWith("http ")) {
+    if (/\b(400|401|403|404|405|408|429|500|502|503|504)\b/.test(lower) || lower.startsWith("http ")) {
       if (lower.includes("401")) return "Phiên đăng nhập chưa hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.";
       if (lower.includes("403")) return "Bạn chưa có quyền thực hiện chức năng này. Vui lòng đăng nhập bằng tài khoản phù hợp.";
       if (lower.includes("404")) return "Không tìm thấy thông tin bạn yêu cầu trên hệ thống.";
-      if (lower.includes("500") || lower.includes("502") || lower.includes("503")) {
+      if (lower.includes("429")) return "Hệ thống đang có nhiều yêu cầu cùng lúc. Vui lòng đợi một lát rồi thử lại.";
+      if (lower.includes("500") || lower.includes("502") || lower.includes("503") || lower.includes("504")) {
         return "Hệ thống robot đang bận xử lý. Vui lòng thử lại sau ít giây.";
       }
       return defaultMsg;
     }
 
-    return text;
+    return formatStationText(text);
   }
 
   function statusCodeToVietnamese(status) {
@@ -86,24 +99,54 @@
     if (status === 401) return "Tên đăng nhập hoặc mật khẩu chưa chính xác. Vui lòng thử lại.";
     if (status === 403) return "Bạn không có quyền thực hiện thao tác này. Vui lòng đăng nhập bằng tài khoản được cấp quyền.";
     if (status === 404) return "Không tìm thấy dữ liệu phù hợp trên hệ thống.";
+    if (status === 429) return "Bạn thao tác hơi nhanh. Vui lòng đợi vài giây rồi thử lại.";
     if (status >= 500) return "Hệ thống robot đang gặp gián đoạn tạm thời. Vui lòng thử lại sau ít giây.";
     return "Không thể thực hiện yêu cầu lúc này. Vui lòng thử lại.";
   }
 
+  const recentToastTimestamps = new Map();
+
   function showToast(message, type = "info") {
     const stack = document.getElementById("toast-stack");
     if (!stack) return;
+    const cleanText = toFriendlyError(message);
+    const now = Date.now();
+    const dedupKey = `${type}:${cleanText}`;
+    const lastShown = recentToastTimestamps.get(dedupKey) || 0;
+    // Tránh spam thông báo giống nhau trong vòng 4.5 giây
+    if (now - lastShown < 4500) return;
+    recentToastTimestamps.set(dedupKey, now);
+
+    // Giới hạn tối đa 2 thông báo hiển thị cùng lúc để giao diện luôn gọn gàng
+    while (stack.children.length >= 2) {
+      stack.firstElementChild.remove();
+    }
+
     const icon = type === "success" ? ICONS.check : type === "error" || type === "warning" ? ICONS.alert : ICONS.info;
     const el = document.createElement("div");
     el.className = `toast ${type}`;
-    el.innerHTML = `${icon}<span>${escapeHtml(toFriendlyError(message))}</span>`;
+    el.innerHTML = `${icon}<span>${escapeHtml(cleanText)}</span>`;
     stack.appendChild(el);
     setTimeout(() => {
       el.style.opacity = "0";
       el.style.transform = "translateY(-6px)";
       el.style.transition = "all 0.2s ease";
       setTimeout(() => el.remove(), 220);
-    }, 3800);
+    }, 3400);
+  }
+
+  function speedToLabel(speedVal) {
+    const v = Number(speedVal ?? 30);
+    if (v <= 35) return "Chậm";
+    if (v <= 65) return "Vừa";
+    return "Nhanh";
+  }
+
+  function obstacleToLabel(rawCm) {
+    const val = Number(rawCm ?? 45);
+    if (val < 18) return { text: "Rất gần vật cản", short: "Rất gần", cls: "badge-red", bar: "#e11d48", pct: 20 };
+    if (val < 30) return { text: "Chú ý vật cản", short: "Chú ý", cls: "badge-amber", bar: "#f59e0b", pct: 55 };
+    return { text: "Đường thông thoáng", short: "Thông thoáng", cls: "badge-teal", bar: "#10b981", pct: 92 };
   }
 
   function escapeHtml(str) {
@@ -155,13 +198,14 @@
     mapCam: { scale: 1, tx: 0, ty: 0, targetScale: 1, targetTx: 0, targetTy: 0, initialized: false },
     mapRafId: null,
     camRafId: null,
+    camClientId: null,
     camOverlayEnabled: true,
     pollTimerId: null,
     otpValue: "",
     chatHistory: [
       {
         sender: "bot",
-        text: "Xin chào quý khách! Em là Bé Robi — trợ lý tự hành tại TTTM MegaMall. Anh/chị cần tìm gian hàng, xem đường đi hay kiểm tra đơn nhận hàng cứ nhắn cho em nhé."
+        text: "Xin chào quý khách! Em là Bé Robi — trợ lý hướng dẫn tại TTTM MegaMall. Anh/chị cần chỉ đường đến Quầy Lễ tân, Katinat, KFC hoặc hỏi về tiện ích, gửi xe, hỗ trợ sự cố cứ nhắn cho em nhé!"
       }
     ],
     voiceEnabled: false,
@@ -208,13 +252,36 @@
     "Điểm phụ 2"
   ];
 
+  const STATION_DISPLAY_MAP = {
+    "Điểm chính": "Quầy Lễ tân",
+    "Điểm phụ 1": "Katinat",
+    "Điểm phụ 2": "KFC",
+    "Ngã rẽ 1": "Đang di chuyển",
+    "Ngã rẽ 2": "Đang di chuyển"
+  };
+
+  function formatStationText(str) {
+    return String(str ?? "")
+      .replace(/Điểm chính/g, "Quầy Lễ tân")
+      .replace(/Điểm phụ 1/g, "Katinat")
+      .replace(/Điểm phụ 2/g, "KFC")
+      .replace(/Ngã rẽ 1/g, "hành lang giữa")
+      .replace(/Ngã rẽ 2/g, "hành lang trái");
+  }
+
+  function stationDisplayName(raw) {
+    const key = String(raw || "").trim();
+    if (!key) return "Quầy Lễ tân";
+    return STATION_DISPLAY_MAP[key] || formatStationText(key);
+  }
+
   const ROUTES = [
-    { path: "/map", label: "Bản đồ", subtitle: "Sơ đồ tuyến line gồm 1 Điểm chính và 2 Điểm phụ", icon: "map", roles: ["guest", "manager", "admin"], section: "Dịch vụ khách hàng" },
-    { path: "/chat", label: "Hỏi đáp", subtitle: "Trò chuyện cùng trợ lý Bé Robi", icon: "chat", roles: ["guest", "manager", "admin"], section: "Dịch vụ khách hàng" },
-    { path: "/home", label: "Tổng quan", subtitle: "Theo dõi pin, cảm biến và trạng thái hoạt động của robot", icon: "home", roles: ["manager", "admin"], section: "Vận hành" },
-    { path: "/don-hang", label: "Giao hàng", subtitle: "Tạo đơn mới, xác nhận đã giao và theo dõi danh sách đơn hàng", icon: "package", roles: ["manager", "admin"], section: "Vận hành" },
-    { path: "/dieu-hanh", label: "Điều hành", subtitle: "Màn hình Camera CSI và bàn lái Mecanum 8 hướng", icon: "gamepad", roles: ["manager", "admin"], section: "Vận hành" },
-    { path: "/cai-dat", label: "Hệ thống", subtitle: "Phân quyền nhân viên, cấu hình AI, chân GPIO và nhật ký", icon: "settings", roles: ["admin"], section: "Quản trị" }
+    { path: "/map", label: "Bản đồ", subtitle: "Sơ đồ di chuyển giữa Quầy Lễ tân, Katinat và KFC", icon: "map", roles: ["guest", "manager", "admin"], section: "Dịch vụ khách hàng" },
+    { path: "/chat", label: "Hỏi đáp", subtitle: "Trò chuyện và giải đáp thắc mắc tại TTTM MegaMall", icon: "chat", roles: ["guest", "manager", "admin"], section: "Dịch vụ khách hàng" },
+    { path: "/home", label: "Tổng quan", subtitle: "Theo dõi nhanh vị trí và tình trạng phục vụ của Bé Robi", icon: "home", roles: ["manager", "admin"], section: "Vận hành" },
+    { path: "/don-hang", label: "Giao hàng", subtitle: "Tạo đơn mới, xác nhận đã giao và theo dõi đơn đang chạy", icon: "package", roles: ["manager", "admin"], section: "Vận hành" },
+    { path: "/dieu-hanh", label: "Điều hành", subtitle: "Màn hình quan sát trực tiếp và điều khiển di chuyển robot", icon: "gamepad", roles: ["manager", "admin"], section: "Vận hành" },
+    { path: "/cai-dat", label: "Hệ thống", subtitle: "Quản lý tài khoản, trợ lý hỏi đáp và nhật ký hoạt động", icon: "settings", roles: ["admin"], section: "Quản trị" }
   ];
 
   // ----------------------------------------------------------
@@ -257,16 +324,19 @@
     const mobileAuthLabel = document.getElementById("mobile-auth-label");
 
     if (state.user) {
-      const fullName = state.user.fullName || state.user.username;
+      const fullName = formatStationText(state.user.fullName || state.user.username);
       userNameEl.textContent = fullName;
-      userRoleEl.textContent = state.user.station ? `Trạm: ${state.user.station}` : (ROLE_LABELS[role] || "Nhân viên");
-      const initials = fullName.split(" ").filter(Boolean).slice(-2).map(w => w[0].toUpperCase()).join("") || "NV";
+      userNameEl.title = fullName;
+      userRoleEl.textContent = state.user.station ? `Điểm: ${stationDisplayName(state.user.station)}` : (ROLE_LABELS[role] || "Nhân viên");
+      const cleanName = fullName.replace(/\s*\([^)]*\)\s*/g, " ").trim() || fullName;
+      const initials = cleanName.split(/\s+/).filter(Boolean).slice(-2).map(w => w[0].toUpperCase()).join("") || "NV";
       avatarEl.textContent = initials;
       btnLogin.classList.add("hidden");
       btnLogout.classList.remove("hidden");
       mobileAuthLabel.textContent = "Đăng xuất";
     } else {
       userNameEl.textContent = "Khách tham quan";
+      userNameEl.title = "Khách tham quan";
       userRoleEl.textContent = ROLE_LABELS.guest;
       avatarEl.textContent = "KH";
       btnLogin.classList.remove("hidden");
@@ -314,12 +384,16 @@
     });
     sidebarNav.innerHTML = sideHtml;
 
-    mobileNav.innerHTML = visibleRoutes.slice(0, 5).map(item => `
+    mobileNav.innerHTML = visibleRoutes.map(item => {
+      const badge = item.path === "/don-hang" && state.activeMissionsCount > 0
+        ? `<span class="mobile-nav-badge">${state.activeMissionsCount}</span>` : "";
+      return `
       <button type="button" class="mobile-nav-btn ${state.route === item.path ? "active" : ""}" data-route="${item.path}">
-        ${ICONS[item.icon]}
+        <span class="mobile-nav-icon-wrap">${ICONS[item.icon]}${badge}</span>
         <span>${item.label}</span>
       </button>
-    `).join("");
+    `;
+    }).join("");
 
     document.querySelectorAll("[data-route]").forEach(btn => {
       btn.addEventListener("click", () => navigate(btn.dataset.route));
@@ -397,8 +471,8 @@
 
       document.getElementById("conn-dot").className = "status-dot online";
       document.getElementById("conn-text").textContent = "Robot đang kết nối";
-      document.getElementById("top-battery").textContent = `${state.robot.battery_percent ?? 88}%`;
-      document.getElementById("top-location").textContent = state.robot.current_location || "Tầng 1";
+      const topLocEl = document.getElementById("top-location");
+      if (topLocEl) topLocEl.textContent = stationDisplayName(state.robot.current_location);
 
       updateLiveElements();
       if (isStaff()) {
@@ -418,43 +492,52 @@
       if (el) el.textContent = val;
     };
 
-    setText("home-battery", `${r.battery_percent ?? 88}%`);
-    setText("home-voltage", `${Number(r.battery_voltage ?? 11.85).toFixed(2)} V • Pin 3S2P`);
-    setText("home-location", r.current_location || "Sảnh Trung Tâm");
-    setText("home-direction", r.direction || "Đứng yên");
-    setText("home-obstacle", r.obstacle_status || "An toàn");
-    setText("home-obstacle-cm", `Khoảng cách vật cản: ${Number(r.obstacle_cm ?? 45).toFixed(0)} cm`);
+    const obsInfo = obstacleToLabel(r.obstacle_cm);
+    const displayLoc = stationDisplayName(r.current_location);
+    const displayDir = formatStationText(r.direction || "Đứng yên");
+    setText("home-status-text", displayDir !== "Đứng yên" ? displayDir : "Đang sẵn sàng");
+    setText("home-location", displayLoc);
+    setText("home-direction", displayDir);
+    setText("home-obstacle", obsInfo.short);
+    setText("home-obstacle-cm", obsInfo.text);
     setText("oled-emotion-text", emotionToVietnamese(r.emotion));
 
     const oledSvg = document.getElementById("oled-face-svg");
     if (oledSvg) oledSvg.innerHTML = renderOledFacePaths(r.emotion);
 
-    // Cập nhật trang Điều hành (2 cảm biến HC-SR04 Trái/Phải + Camera HUD)
-    setText("ctrl-direction", r.direction || "Đứng yên");
-    setText("ctrl-location", r.current_location || "Điểm chính");
-    setText("ctrl-obstacle", `${r.obstacle_status || "An toàn"} (${Number(r.obstacle_cm ?? 45).toFixed(0)} cm)`);
-    setText("map-live-speed", `${r.speed ?? 26}%`);
-    setText("cam-hud-loc", r.current_location || "Điểm chính");
-    setText("cam-hud-dir", `${r.direction || "Đứng yên"} • ${r.speed ?? 26}%`);
+    // Cập nhật trang Điều hành & Bản đồ hoàn toàn bằng chữ dễ hiểu (không hiện thông số kỹ thuật)
+    setText("ctrl-direction", displayDir);
+    setText("ctrl-location", displayLoc);
+    setText("ctrl-obstacle", obsInfo.short);
+    const mapDistEl = document.getElementById("map-live-dist");
+    if (mapDistEl) {
+      mapDistEl.textContent = obsInfo.short;
+      mapDistEl.className = `badge ${obsInfo.cls}`;
+    }
+    const curLoc = String(r.current_location || "").trim();
+    document.querySelectorAll(".map-station-btn[data-direct-go]").forEach(btn => {
+      btn.classList.toggle("is-current", btn.dataset.directGo === curLoc);
+    });
+    setText("cam-hud-loc", displayLoc);
+    setText("cam-hud-dir", displayDir);
 
-    const updateSonarCard = (side, rawVal) => {
-      const val = Number(rawVal ?? 45);
+    const updateSideSafety = (side, rawVal) => {
+      const info = obstacleToLabel(rawVal);
       const valEl = document.getElementById(`ops-us-${side}-val`);
       const barEl = document.getElementById(`ops-us-${side}-bar`);
       const stEl = document.getElementById(`ops-us-${side}-status`);
-      if (valEl) valEl.textContent = `${val.toFixed(0)} cm`;
+      if (valEl) valEl.textContent = info.short;
       if (barEl) {
-        const pct = Math.max(6, Math.min(100, (val / 100) * 100));
-        barEl.style.width = `${pct}%`;
-        barEl.style.background = val < 18 ? "#e11d48" : val < 30 ? "#f59e0b" : "#10b981";
+        barEl.style.width = `${info.pct}%`;
+        barEl.style.background = info.bar;
       }
       if (stEl) {
-        stEl.className = `badge ${val < 18 ? "badge-red" : val < 30 ? "badge-amber" : "badge-teal"}`;
-        stEl.textContent = val < 18 ? "Rất gần" : val < 30 ? "Cảnh báo" : "Thoáng";
+        stEl.className = `badge ${info.cls}`;
+        stEl.textContent = info.text;
       }
     };
-    updateSonarCard("left", r.ultrasonic_left_cm ?? r.obstacle_cm ?? 45);
-    updateSonarCard("right", r.ultrasonic_right_cm ?? r.obstacle_cm ?? 45);
+    updateSideSafety("left", r.ultrasonic_left_cm ?? r.obstacle_cm ?? 45);
+    updateSideSafety("right", r.ultrasonic_right_cm ?? r.obstacle_cm ?? 45);
     // Tự động đồng bộ tiến trình đơn giao hàng khi đang mở trang Giao hàng
     if (state.route === "/don-hang") {
       loadDeliveryData();
@@ -492,7 +575,59 @@
   // ----------------------------------------------------------
   // 7. RENDER TỪNG MÀN HÌNH
   // ----------------------------------------------------------
+  function stopCameraStream(notifyServer = true) {
+    if (state.camRafId) {
+      cancelAnimationFrame(state.camRafId);
+      state.camRafId = null;
+    }
+
+    const camImg = document.getElementById("robot-cam-img");
+    if (camImg) {
+      camImg.dataset.stopped = "1";
+      camImg.src = "";
+      camImg.removeAttribute("src");
+    }
+
+    if (state.camClientId) {
+      const cid = state.camClientId;
+      state.camClientId = null;
+      if (notifyServer) {
+        const payload = JSON.stringify({ cid });
+        if (navigator.sendBeacon) {
+          try {
+            navigator.sendBeacon("/api/camera/stop", new Blob([payload], { type: "application/json" }));
+          } catch (_) {}
+        } else {
+          fetch("/api/camera/stop", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payload,
+            keepalive: true
+          }).catch(() => {});
+        }
+      }
+    }
+  }
+
+  function startCameraStream() {
+    stopCameraStream(true);
+    if (state.route !== "/dieu-hanh" || document.hidden) return;
+    const camImg = document.getElementById("robot-cam-img");
+    const camCanvas = document.getElementById("robot-cam-canvas");
+    if (!camImg || !camCanvas) return;
+
+    const cid = `cam_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    state.camClientId = cid;
+    delete camImg.dataset.stopped;
+    camImg.classList.remove("hidden");
+    camCanvas.classList.add("hidden");
+    const badge = document.getElementById("cam-live-badge");
+    if (badge) badge.textContent = "Hình ảnh trực tiếp";
+    camImg.src = `/api/camera/stream?cid=${encodeURIComponent(cid)}&t=${Date.now()}`;
+  }
+
   function renderCurrentView() {
+    stopCameraStream(true);
     const root = document.getElementById("view-root");
     const route = state.route;
 
@@ -536,14 +671,15 @@
   // --- VIEW 1: TRANG CHỦ ---
   function renderHome(root) {
     const r = state.robot;
+    const obsInfo = obstacleToLabel(r.obstacle_cm);
     root.innerHTML = `
       <div class="stack-lg">
         <section class="hero-panel">
           <div class="hero-copy">
-            <div class="hero-eyebrow">${ICONS.spark}<span>Robot tự hành TTTM MegaMall</span></div>
+            <div class="hero-eyebrow">${ICONS.spark}<span>Robot phục vụ TTTM MegaMall</span></div>
             <h2 class="hero-title">Xin chào! Bé Robi đã sẵn sàng phục vụ quý khách</h2>
             <p class="hero-desc">
-              Hỗ trợ nhận đồ ăn tận bàn bằng mã PIN an toàn, tra cứu đường đi trên bản đồ Tầng 1 và trò chuyện trực tiếp cùng trợ lý thông minh.
+              Hỗ trợ giao nhận bưu phẩm giữa các điểm trạm, xem bản đồ di chuyển trực quan và giải đáp nhanh mọi thắc mắc trong trung tâm thương mại.
             </p>
             <div class="hero-actions">
               <button type="button" class="btn btn-white" data-go="/don-hang">${ICONS.package}<span>Quản lý giao hàng</span></button>
@@ -556,37 +692,29 @@
           </div>
         </section>
 
-        <section class="grid-4">
-          <div class="stat-card">
-            <div class="stat-icon teal">${ICONS.battery}</div>
-            <div>
-              <div class="stat-label">Dung lượng pin</div>
-              <div class="stat-value" id="home-battery">${r.battery_percent}%</div>
-              <div class="stat-note" id="home-voltage">${Number(r.battery_voltage).toFixed(2)} V • Pin 3S2P</div>
-            </div>
-          </div>
+        <section class="grid-3">
           <div class="stat-card">
             <div class="stat-icon blue">${ICONS.pin}</div>
             <div>
               <div class="stat-label">Vị trí hiện tại</div>
-              <div class="stat-value" style="font-size:15.5px" id="home-location">${escapeHtml(r.current_location)}</div>
-              <div class="stat-note" id="home-direction">${escapeHtml(r.direction)}</div>
+              <div class="stat-value" style="font-size:16px" id="home-location">${escapeHtml(stationDisplayName(r.current_location))}</div>
+              <div class="stat-note" id="home-direction">${escapeHtml(r.direction || "Đứng yên")}</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon teal">${ICONS.shield}</div>
+            <div>
+              <div class="stat-label">An toàn di chuyển</div>
+              <div class="stat-value" style="font-size:16px" id="home-obstacle">${obsInfo.short}</div>
+              <div class="stat-note" id="home-obstacle-cm">${obsInfo.text}</div>
             </div>
           </div>
           <div class="stat-card">
             <div class="stat-icon amber">${ICONS.package}</div>
             <div>
-              <div class="stat-label">Khay đặt đồ</div>
-              <div class="stat-value" style="font-size:15.5px">Trên nóc robot</div>
-              <div class="stat-note">Đặt đồ trực tiếp • Phục vụ tận bàn</div>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon blue">${ICONS.shield}</div>
-            <div>
-              <div class="stat-label">Cảm biến né vật cản</div>
-              <div class="stat-value" id="home-obstacle">${escapeHtml(r.obstacle_status)}</div>
-              <div class="stat-note" id="home-obstacle-cm">Khoảng cách vật cản: ${Number(r.obstacle_cm).toFixed(0)} cm</div>
+              <div class="stat-label">Khay giao nhận</div>
+              <div class="stat-value" style="font-size:16px">Trên nóc robot</div>
+              <div class="stat-note">Đặt bưu phẩm trực tiếp • Phục vụ nhanh</div>
             </div>
           </div>
         </section>
@@ -596,21 +724,21 @@
             <div class="stat-icon blue">${ICONS.package}</div>
             <div>
               <h3>Quản lý giao hàng</h3>
-              <p>Tạo đơn giao đồ ăn đặt trên nóc robot và xác nhận hoàn tất giao hàng 1 chạm.</p>
+              <p>Tạo đơn mới giữa Quầy Lễ tân, Katinat và KFC, xác nhận đặt hàng và nhận hàng dễ dàng.</p>
             </div>
           </button>
           <button type="button" class="action-tile" data-go="/map">
             <div class="stat-icon teal">${ICONS.map}</div>
             <div>
-              <h3>Bản đồ Tầng 1 trực quan</h3>
-              <p>Xem vị trí thực tế của Bé Robi và các gian hàng Highlands, Phúc Long, Zara, Uniqlo, MegaMarket.</p>
+              <h3>Bản đồ di chuyển</h3>
+              <p>Theo dõi vị trí trực tiếp của Bé Robi và chọn điểm đến chỉ với một chạm.</p>
             </div>
           </button>
           <button type="button" class="action-tile" data-go="/chat">
             <div class="stat-icon amber">${ICONS.chat}</div>
             <div>
-              <h3>Trò chuyện với Bé Robi</h3>
-              <p>Hỏi đường đến nhà vệ sinh, quầy lễ tân, quán cà phê hoặc tra cứu tiến độ đơn hàng.</p>
+              <h3>Trợ lý hỏi đáp</h3>
+              <p>Hỏi đường đến quán ăn, khu mua sắm, nhà vệ sinh, bãi gửi xe hoặc hỗ trợ khi cần.</p>
             </div>
           </button>
         </section>
@@ -631,16 +759,20 @@
       state.notifications = list;
       state.unreadNotifs = data.unread_count || 0;
 
-      // Hiện Toast ngay khi có thông báo MỚI chưa đọc cho tài khoản đang đăng nhập
+      // Chỉ hiện tối đa 1 thông báo mới nhất mỗi đợt để tránh spam màn hình
       const isInitial = state.seenNotifIds.size === 0;
+      let latestNew = null;
       list.forEach(n => {
         if (!state.seenNotifIds.has(n.id)) {
           state.seenNotifIds.add(n.id);
-          if (!isInitial && !n.read) {
-            showToast(`${n.title} — ${n.message}`, n.level === "success" ? "success" : n.level === "warning" ? "warning" : "info");
+          if (!isInitial && !n.read && !latestNew) {
+            latestNew = n;
           }
         }
       });
+      if (latestNew) {
+        showToast(`${latestNew.title} — ${latestNew.message}`, latestNew.level === "success" ? "success" : latestNew.level === "warning" ? "warning" : "info");
+      }
 
       renderNotificationBox();
     } catch (_) {}
@@ -667,7 +799,7 @@
       <div class="notif-banner">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
           <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:var(--ink)">
-            <span>Thông báo ${state.user && state.user.station ? `— ${escapeHtml(state.user.station)}` : "hệ thống"}</span>
+            <span>Thông báo ${state.user && state.user.station ? `— ${escapeHtml(stationDisplayName(state.user.station))}` : "hệ thống"}</span>
             ${unreadBadge}
           </div>
           ${state.unreadNotifs > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="btn-mark-notif-read" style="background:#fff">Đánh dấu đã đọc</button>` : ""}
@@ -675,8 +807,8 @@
         ${list.slice(0, 3).map(n => `
           <div class="notif-item ${n.read ? "" : "unread"}">
             <div>
-              <div style="font-weight:700;color:var(--ink)">${escapeHtml(n.title)}</div>
-              <div style="color:var(--ink-secondary)">${escapeHtml(n.message)}</div>
+              <div style="font-weight:700;color:var(--ink)">${escapeHtml(formatStationText(n.title))}</div>
+              <div style="color:var(--ink-secondary)">${escapeHtml(formatStationText(n.message))}</div>
             </div>
             <span style="font-size:11.5px;color:var(--ink-muted);white-space:nowrap">${escapeHtml(n.time || "")}</span>
           </div>
@@ -706,7 +838,7 @@
     const defaultDropoff = STORE_OPTIONS.find(s => s !== defaultPickup) || "Điểm phụ 1";
 
     const storeOptionsHtml = (selected) => STORE_OPTIONS.map(s =>
-      `<option value="${s}" ${s === selected ? "selected" : ""}>${s}</option>`
+      `<option value="${s}" ${s === selected ? "selected" : ""}>${stationDisplayName(s)}</option>`
     ).join("");
 
     root.innerHTML = `
@@ -719,7 +851,7 @@
           <div class="card">
             <div class="card-header">
               <h2 class="card-title">${ICONS.plus}<span>Tạo đơn giao nhanh</span></h2>
-              ${userStation ? `<span class="badge badge-blue">${escapeHtml(userStation)}</span>` : ""}
+              ${userStation ? `<span class="badge badge-blue">${escapeHtml(stationDisplayName(userStation))}</span>` : ""}
             </div>
             <div id="mission-form-alert" class="alert-box hidden"></div>
             <form id="create-mission-form" class="form-stack">
@@ -814,62 +946,64 @@
       }
     });
 
-    await Promise.all([loadDeliveryData(true), pollNotifications()]);
-
     const listEl = document.getElementById("pickup-list");
     const fbEl = document.getElementById("pickup-feedback");
-    listEl.addEventListener("click", async (e) => {
-      const viewMapBtn = e.target.closest("[data-view-map]");
-      if (viewMapBtn) {
-        navigate("/map");
-        return;
-      }
-
-      const loadedBtn = e.target.closest("[data-loaded-mission]");
-      if (loadedBtn && !loadedBtn.disabled) {
-        const mid = loadedBtn.dataset.loadedMission;
-        loadedBtn.disabled = true;
-        loadedBtn.textContent = "Đang xác nhận...";
-        try {
-          const res = await apiRequest("/api/missions/loaded", {
-            method: "POST",
-            body: JSON.stringify({ missionId: mid })
-          });
-          showInlineAlert(fbEl, res.message || "Robot đang đi giao!", "success");
-          showToast(res.message || "Robot bắt đầu đi giao.", "success");
-          await loadDeliveryData(true);
-          await pollNotifications();
-          refreshTelemetry();
-        } catch (err) {
-          loadedBtn.disabled = false;
-          showInlineAlert(fbEl, err.message, "error");
-          await loadDeliveryData(true);
+    if (listEl) {
+      listEl.addEventListener("click", async (e) => {
+        const viewMapBtn = e.target.closest("[data-view-map]");
+        if (viewMapBtn) {
+          navigate("/map");
+          return;
         }
-        return;
-      }
 
-      const completeBtn = e.target.closest("[data-complete-mission]");
-      if (completeBtn && !completeBtn.disabled) {
-        const mid = completeBtn.dataset.completeMission;
-        completeBtn.disabled = true;
-        completeBtn.textContent = "Đang hoàn tất...";
-        try {
-          const res = await apiRequest("/api/missions/complete", {
-            method: "POST",
-            body: JSON.stringify({ missionId: mid })
-          });
-          showInlineAlert(fbEl, res.message || "Đã hoàn thành đơn!", "success");
-          showToast(res.message || "Hoàn thành đơn! Robot đang về Điểm chính.", "success");
-          await loadDeliveryData(true);
-          await pollNotifications();
-          refreshTelemetry();
-        } catch (err) {
-          completeBtn.disabled = false;
-          showInlineAlert(fbEl, err.message, "error");
-          await loadDeliveryData(true);
+        const loadedBtn = e.target.closest("[data-loaded-mission]");
+        if (loadedBtn && !loadedBtn.disabled) {
+          const mid = loadedBtn.dataset.loadedMission;
+          loadedBtn.disabled = true;
+          loadedBtn.textContent = "Đang xác nhận...";
+          try {
+            const res = await apiRequest("/api/missions/loaded", {
+              method: "POST",
+              body: JSON.stringify({ missionId: mid })
+            });
+            showInlineAlert(fbEl, res.message || "Robot đang đi giao!", "success");
+            showToast(res.message || "Robot bắt đầu đi giao.", "success");
+            await loadDeliveryData(true);
+            await pollNotifications();
+            refreshTelemetry();
+          } catch (err) {
+            loadedBtn.disabled = false;
+            showInlineAlert(fbEl, err.message, "error");
+            await loadDeliveryData(true);
+          }
+          return;
         }
-      }
-    });
+
+        const completeBtn = e.target.closest("[data-complete-mission]");
+        if (completeBtn && !completeBtn.disabled) {
+          const mid = completeBtn.dataset.completeMission;
+          completeBtn.disabled = true;
+          completeBtn.textContent = "Đang hoàn tất...";
+          try {
+            const res = await apiRequest("/api/missions/complete", {
+              method: "POST",
+              body: JSON.stringify({ missionId: mid })
+            });
+            showInlineAlert(fbEl, res.message || "Đã hoàn thành đơn!", "success");
+            showToast(res.message || "Hoàn thành đơn! Robot đang về Quầy Lễ tân.", "success");
+            await loadDeliveryData(true);
+            await pollNotifications();
+            refreshTelemetry();
+          } catch (err) {
+            completeBtn.disabled = false;
+            showInlineAlert(fbEl, err.message, "error");
+            await loadDeliveryData(true);
+          }
+        }
+      });
+    }
+
+    await Promise.all([loadDeliveryData(true), pollNotifications()]);
   }
 
   function renderWorkflowStepper(step) {
@@ -924,34 +1058,36 @@
             const canConfirmDropoff = !userStation || userStation === m.destination;
 
             let actionBtn = "";
+            const storeLabel = stationDisplayName(m.store);
+            const destLabel = stationDisplayName(m.destination);
             if (m.status === "GOING_TO_PICKUP" || m.status === "PENDING") {
-              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang đến ${escapeHtml(m.store)}...</button>`;
+              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang đến ${escapeHtml(storeLabel)}...</button>`;
             } else if (m.status === "AT_PICKUP") {
               if (canConfirmPickup) {
                 actionBtn = `<button type="button" class="btn btn-sm btn-action-glow" style="flex:1" data-loaded-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Xác nhận đã đặt hàng → Đi giao</span></button>`;
               } else {
-                actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Chờ ${escapeHtml(m.store)} đặt hàng & xác nhận...</button>`;
+                actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Chờ ${escapeHtml(storeLabel)} đặt hàng & xác nhận...</button>`;
               }
             } else if (m.status === "GOING_TO_DROPOFF" || m.status === "EN_ROUTE") {
-              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang giao đến ${escapeHtml(m.destination)}...</button>`;
+              actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Robot đang giao đến ${escapeHtml(destLabel)}...</button>`;
             } else {
               if (canConfirmDropoff) {
                 actionBtn = `<button type="button" class="btn btn-sm btn-action-glow-teal" style="flex:1" data-complete-mission="${escapeHtml(m.id)}">${ICONS.check}<span>Xác nhận đã nhận hàng → Hoàn thành</span></button>`;
               } else {
-                actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Chờ ${escapeHtml(m.destination)} xác nhận nhận hàng...</button>`;
+                actionBtn = `<button type="button" class="btn btn-outline btn-sm" style="flex:1" disabled>Chờ ${escapeHtml(destLabel)} xác nhận nhận hàng...</button>`;
               }
             }
 
             return `
               <div style="padding:14px 15px;border-radius:14px;background:var(--surface-alt);border:1px solid var(--border);display:flex;flex-direction:column;gap:8px">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                  <strong style="font-size:14.5px;color:var(--ink)">${escapeHtml(m.store)} → ${escapeHtml(m.destination)}</strong>
+                  <strong style="font-size:14.5px;color:var(--ink)">${escapeHtml(stationDisplayName(m.store))} → ${escapeHtml(stationDisplayName(m.destination))}</strong>
                   <span class="badge ${st.cls}">${st.label}</span>
                 </div>
                 <div style="font-size:13px;color:var(--ink-secondary)">
                   <strong>${escapeHtml(m.id)}</strong> • ${escapeHtml(m.item)}
                 </div>
-                <div style="font-size:12px;color:var(--ink-muted)">Robot: <strong class="delivery-live-loc">${escapeHtml(state.robot.current_location)} (${escapeHtml(state.robot.direction)})</strong></div>
+                <div style="font-size:12px;color:var(--ink-muted)">Robot: <strong class="delivery-live-loc">${escapeHtml(stationDisplayName(state.robot.current_location))} (${escapeHtml(state.robot.direction)})</strong></div>
                 ${renderWorkflowStepper(st.step)}
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px">
                   ${actionBtn}
@@ -972,7 +1108,7 @@
             return `
               <tr>
                 <td><strong>${escapeHtml(m.id)}</strong></td>
-                <td>${escapeHtml(m.store)} → ${escapeHtml(m.destination)}</td>
+                <td>${escapeHtml(stationDisplayName(m.store))} → ${escapeHtml(stationDisplayName(m.destination))}</td>
                 <td>${escapeHtml(m.item)}</td>
                 <td><span class="badge ${st.cls}">${st.label}</span></td>
               </tr>
@@ -996,37 +1132,40 @@
   // --- VIEW 3: BẢN ĐỒ TUYẾN LINE 1 ĐIỂM CHÍNH + 2 ĐIỂM PHỤ ---
   const WORLD_W = 1200;
   const WORLD_H = 760;
+  const MAP_CONTENT_BOUNDS = { minX: 70, maxX: 1130, minY: 120, maxY: 715 };
 
-  // 3 điểm trạm gọn đẹp, KHÔNG cắt ngang hay che chữ trên vạch line
+  // 3 điểm trạm gọn đẹp: icon ở trên, tên căn giữa phía dưới (Quầy Lễ tân, Katinat, KFC)
   const MALL_PLACES = [
     {
       id: "MAIN",
       nodeId: "MAIN",
-      name: "Điểm chính",
-      sub: "Trạm gốc",
+      apiTarget: "Điểm chính",
+      name: "Quầy Lễ tân",
       category: "main",
-      iconType: "info",
-      color: "#1a73e8",
-      fill: "#eaf2ff",
-      x: 918,
-      y: 256,
-      w: 164,
-      h: 92,
+      iconType: "reception",
+      color: "#2563eb",
+      fill: "#eff6ff",
+      border: "#bfdbfe",
+      x: 924,
+      y: 266,
+      w: 152,
+      h: 88,
       labelX: 1000,
-      labelY: 306
+      labelY: 310
     },
     {
       id: "SUB_1",
       nodeId: "SUB_1",
-      name: "Điểm phụ 1",
-      sub: "Ngã rẽ 1",
+      apiTarget: "Điểm phụ 1",
+      name: "Katinat",
       category: "sub",
-      iconType: "bag",
-      color: "#0f9d58",
-      fill: "#eaf8f2",
-      x: 508,
-      y: 590,
-      w: 164,
+      iconType: "cup",
+      color: "#059669",
+      fill: "#ecfdf5",
+      border: "#a7f3d0",
+      x: 514,
+      y: 594,
+      w: 152,
       h: 88,
       labelX: 590,
       labelY: 638
@@ -1034,15 +1173,16 @@
     {
       id: "SUB_2",
       nodeId: "SUB_2",
-      name: "Điểm phụ 2",
-      sub: "Ngã rẽ 2",
+      apiTarget: "Điểm phụ 2",
+      name: "KFC",
       category: "sub",
-      iconType: "bag",
-      color: "#e8710a",
-      fill: "#fef4e8",
-      x: 118,
-      y: 590,
-      w: 164,
+      iconType: "utensils",
+      color: "#d97706",
+      fill: "#fffbeb",
+      border: "#fde68a",
+      x: 124,
+      y: 594,
+      w: 152,
       h: 88,
       labelX: 200,
       labelY: 638
@@ -1117,59 +1257,69 @@
     return best;
   }
 
-  function drawPoiGlyph(ctx, type, cx, cy) {
+  function drawPoiGlyph(ctx, type, cx, cy, strokeColor = "#ffffff") {
     ctx.save();
-    ctx.strokeStyle = "#ffffff";
-    ctx.fillStyle = "#ffffff";
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = strokeColor;
+    ctx.fillStyle = strokeColor;
+    ctx.lineWidth = 1.9;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
     if (type === "cup") {
-      // Cốc cà phê gọn cân giữa
+      // Cốc cà phê Katinat
       ctx.beginPath();
-      ctx.roundRect(cx - 5, cy - 3, 8, 7, 2);
+      ctx.roundRect(cx - 5.5, cy - 3.5, 8.5, 8, 2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx + 3.5, cy + 0.5, 2.2, -Math.PI / 2, Math.PI / 2);
+      ctx.arc(cx + 3.8, cy + 0.5, 2.4, -Math.PI / 2, Math.PI / 2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(cx - 6, cy + 5.5);
-      ctx.lineTo(cx + 5, cy + 5.5);
+      ctx.moveTo(cx - 6.5, cy + 6.5);
+      ctx.lineTo(cx + 5.5, cy + 6.5);
       ctx.stroke();
-    } else if (type === "bag") {
-      // Túi mua sắm cân giữa
+    } else if (type === "utensils") {
+      // Dao nĩa KFC
       ctx.beginPath();
-      ctx.roundRect(cx - 5, cy - 2, 10, 7.5, 1.8);
+      ctx.moveTo(cx - 4.5, cy - 6);
+      ctx.lineTo(cx - 4.5, cy + 6);
+      ctx.moveTo(cx - 7, cy - 6);
+      ctx.lineTo(cx - 7, cy - 1);
+      ctx.lineTo(cx - 2, cy - 1);
+      ctx.lineTo(cx - 2, cy - 6);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx, cy - 2, 3, Math.PI, 0);
+      ctx.moveTo(cx + 4.5, cy - 6);
+      ctx.lineTo(cx + 4.5, cy + 6);
+      ctx.moveTo(cx + 4.5, cy - 6);
+      ctx.quadraticCurveTo(cx + 8, cy - 2, cx + 4.5, cy + 1);
       ctx.stroke();
-    } else if (type === "cart") {
-      // Giỏ siêu thị
+    } else if (type === "reception") {
+      // Chuông / Quầy Lễ tân
       ctx.beginPath();
-      ctx.moveTo(cx - 6, cy - 4);
-      ctx.lineTo(cx - 4, cy - 4);
-      ctx.lineTo(cx - 2.5, cy + 2);
-      ctx.lineTo(cx + 4.5, cy + 2);
-      ctx.lineTo(cx + 5.8, cy - 2.5);
-      ctx.lineTo(cx - 3.5, cy - 2.5);
+      ctx.arc(cx, cy + 2.5, 6.5, Math.PI, 0);
       ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx - 1.5, cy + 5, 1.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(cx + 3.5, cy + 5, 1.2, 0, Math.PI * 2); ctx.fill();
-    } else if (type === "info") {
-      ctx.beginPath(); ctx.arc(cx, cy - 3.5, 1.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(cx, cy - 0.5); ctx.lineTo(cx, cy + 5); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, cy + 5.5);
+      ctx.lineTo(cx + 8, cy + 5.5);
+      ctx.moveTo(cx, cy - 4);
+      ctx.lineTo(cx, cy - 6.5);
+      ctx.moveTo(cx - 2.5, cy - 6.5);
+      ctx.lineTo(cx + 2.5, cy - 6.5);
+      ctx.stroke();
     } else {
-      // Tiện ích WC / thang máy
-      ctx.beginPath(); ctx.arc(cx - 2.5, cy - 3.5, 1.4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(cx + 2.5, cy - 3.5, 1.4, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(cx - 2.5, cy - 1); ctx.lineTo(cx - 2.5, cy + 4.5);
-      ctx.moveTo(cx + 2.5, cy - 1); ctx.lineTo(cx + 2.5, cy + 4.5);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy - 3.5, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx, cy - 0.5); ctx.lineTo(cx, cy + 5); ctx.stroke();
     }
     ctx.restore();
+  }
+
+  function getMapMinScale(rect) {
+    const contentW = MAP_CONTENT_BOUNDS.maxX - MAP_CONTENT_BOUNDS.minX;
+    const contentH = MAP_CONTENT_BOUNDS.maxY - MAP_CONTENT_BOUNDS.minY;
+    const isNarrow = rect.width <= 520;
+    const usableW = isNarrow ? Math.max(120, rect.width - 52) : rect.width * 0.92;
+    const usableH = rect.height * 0.9;
+    return Math.min(usableW / contentW, usableH / contentH);
   }
 
   function clampCamera(canvas) {
@@ -1177,34 +1327,45 @@
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    // Dùng Math.min (CONTAIN) để toàn bộ bản đồ 3 điểm luôn hiện đầy đủ trên cả điện thoại dọc lẫn PC!
-    const minScale = Math.min(rect.width / WORLD_W, rect.height / WORLD_H);
+    const minScale = getMapMinScale(rect);
     const maxScale = minScale * 2.4;
     state.mapCam.targetScale = Math.max(minScale, Math.min(maxScale, state.mapCam.targetScale));
 
     const s = state.mapCam.targetScale;
-    const mapW = WORLD_W * s;
-    const mapH = WORLD_H * s;
+    const cMinX = MAP_CONTENT_BOUNDS.minX * s;
+    const cMaxX = MAP_CONTENT_BOUNDS.maxX * s;
+    const cMinY = MAP_CONTENT_BOUNDS.minY * s;
+    const cMaxY = MAP_CONTENT_BOUNDS.maxY * s;
+    const contentW = cMaxX - cMinX;
+    const contentH = cMaxY - cMinY;
+    const padX = Math.min(48, rect.width * 0.08);
+    const padY = Math.min(40, rect.height * 0.08);
 
-    if (mapW > rect.width) {
-      state.mapCam.targetTx = Math.max(rect.width - mapW, Math.min(0, state.mapCam.targetTx));
+    if (contentW + padX * 2 > rect.width) {
+      const minTx = rect.width - padX - cMaxX;
+      const maxTx = padX - cMinX;
+      state.mapCam.targetTx = Math.max(minTx, Math.min(maxTx, state.mapCam.targetTx));
     } else {
-      state.mapCam.targetTx = (rect.width - mapW) / 2;
+      state.mapCam.targetTx = (rect.width - (cMinX + cMaxX)) / 2;
     }
 
-    if (mapH > rect.height) {
-      state.mapCam.targetTy = Math.max(rect.height - mapH, Math.min(0, state.mapCam.targetTy));
+    if (contentH + padY * 2 > rect.height) {
+      const minTy = rect.height - padY - cMaxY;
+      const maxTy = padY - cMinY;
+      state.mapCam.targetTy = Math.max(minTy, Math.min(maxTy, state.mapCam.targetTy));
     } else {
-      state.mapCam.targetTy = (rect.height - mapH) / 2;
+      state.mapCam.targetTy = (rect.height - (cMinY + cMaxY)) / 2;
     }
   }
 
   function fitMapCamera(canvas) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const scale = Math.min(rect.width / WORLD_W, rect.height / WORLD_H);
-    const tx = (rect.width - WORLD_W * scale) / 2;
-    const ty = (rect.height - WORLD_H * scale) / 2;
+    const scale = getMapMinScale(rect);
+    const cx = (MAP_CONTENT_BOUNDS.minX + MAP_CONTENT_BOUNDS.maxX) / 2;
+    const cy = (MAP_CONTENT_BOUNDS.minY + MAP_CONTENT_BOUNDS.maxY) / 2;
+    const tx = rect.width / 2 - cx * scale;
+    const ty = rect.height / 2 - cy * scale;
     state.mapCam.scale = state.mapCam.targetScale = scale;
     state.mapCam.tx = state.mapCam.targetTx = tx;
     state.mapCam.ty = state.mapCam.targetTy = ty;
@@ -1243,80 +1404,132 @@
       state.mapRafId = null;
     }
 
+    const obsInfo = obstacleToLabel(state.robot.obstacle_cm);
+    const curLoc = String(state.robot.current_location || "").trim();
+
     root.innerHTML = `
       <div class="map-page-layout">
-        <!-- 1. THANH TRẠNG THÁI GỌN PHÍA TRÊN (KHÔNG CHE BẢN ĐỒ) -->
-        <div class="map-status-strip">
-          <div class="map-status-left">
-            <span class="status-dot online" style="width:8px;height:8px;box-shadow:none"></span>
-            <span id="home-location">${escapeHtml(state.robot.current_location)}</span>
-            <span style="color:var(--ink-muted)">•</span>
-            <span id="home-direction" style="color:var(--primary)">${escapeHtml(state.robot.direction)}</span>
-          </div>
-          <span id="map-live-dist" class="badge badge-gray">${Number(state.robot.obstacle_cm ?? 45).toFixed(0)} cm</span>
-        </div>
+        <!-- CỘT TRÁI: KHUNG BẢN ĐỒ TƯƠNG TÁC -->
+        <section class="map-stage-card">
+          <div class="map-status-strip">
+            <div class="map-status-left">
+              <span class="map-status-pill">
+                <span class="status-dot online" style="width:8px;height:8px;box-shadow:none"></span>
+                <span id="home-location">${escapeHtml(stationDisplayName(state.robot.current_location))}</span>
+              </span>
+              <span class="map-status-dir" id="home-direction">${escapeHtml(state.robot.direction)}</span>
+              <span id="map-live-dist" class="badge ${obsInfo.cls}">${obsInfo.short}</span>
+            </div>
 
-        <!-- 2. KHUNG BẢN ĐỒ SẠCH 100% (CHỈ CÓ 2 NÚT ZOOM GÓC PHẢI) -->
-        <div class="gmap-shell" id="gmap-shell">
-          <canvas id="mall-map-canvas"></canvas>
-          <div class="gmap-controls" style="top:12px;bottom:auto;right:12px">
-            <button type="button" class="gmap-fab" id="btn-recenter-robot" title="Căn giữa bản đồ" style="width:36px;height:36px">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
-            </button>
-            <div class="gmap-zoom-group">
-              <button type="button" class="gmap-zoom-btn" id="btn-zoom-in" title="Phóng to" style="width:36px;height:32px">+</button>
-              <button type="button" class="gmap-zoom-btn" id="btn-zoom-out" title="Thu nhỏ" style="width:36px;height:32px">−</button>
+            <div class="map-legend" aria-hidden="true">
+              <span class="map-legend-item"><span class="map-legend-swatch track"></span>Tuyến line</span>
+              <span class="map-legend-item"><span class="map-legend-swatch route"></span>Lộ trình</span>
+              <span class="map-legend-item"><span class="map-legend-swatch robot"></span>Bé Robi</span>
             </div>
           </div>
-        </div>
 
-        <!-- 3. BẢNG ĐIỀU KHIỂN DƯỚI BẢN ĐỒ (RÕ RÀNG, DỄ BẤM TRÊN ĐIỆN THOẠI) -->
-        <div class="map-dock-panel">
-          <div style="font-size:12.5px;font-weight:700;color:var(--ink-secondary)">Chọn điểm để điều robot tự động di chuyển:</div>
-          <div class="map-station-grid">
-            <button type="button" class="map-station-btn" data-direct-go="Điểm chính">
-              <span>Điểm chính</span>
-              <small>Trạm gốc</small>
-            </button>
-            <button type="button" class="map-station-btn" data-direct-go="Điểm phụ 1">
-              <span>Điểm phụ 1</span>
-              <small>Ngã rẽ 1</small>
-            </button>
-            <button type="button" class="map-station-btn" data-direct-go="Điểm phụ 2">
-              <span>Điểm phụ 2</span>
-              <small>Ngã rẽ 2</small>
-            </button>
+          <div class="gmap-shell" id="gmap-shell">
+            <canvas id="mall-map-canvas"></canvas>
+            <div class="map-canvas-hint">Chạm vào điểm trạm trên bản đồ để điều robot</div>
+            <div class="gmap-controls" style="top:14px;bottom:auto;right:14px">
+              <button type="button" class="gmap-fab" id="btn-recenter-robot" title="Căn giữa bản đồ" style="width:36px;height:36px">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+              </button>
+              <div class="gmap-zoom-group">
+                <button type="button" class="gmap-zoom-btn" id="btn-zoom-in" title="Phóng to" style="width:36px;height:32px">+</button>
+                <button type="button" class="gmap-zoom-btn" id="btn-zoom-out" title="Thu nhỏ" style="width:36px;height:32px">−</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- CỘT PHẢI: BẢNG ĐIỀU PHỐI & THÔNG SỐ NHANH -->
+        <aside class="map-side-panel">
+          <div class="map-dock-panel">
+            <div class="map-panel-head">
+              <span class="map-panel-title">Điều hướng tự động</span>
+              <span class="badge badge-blue">3 trạm</span>
+            </div>
+            <div class="map-panel-sub">Chọn điểm đến để Bé Robi tự bám line di chuyển</div>
+
+            <div class="map-station-grid">
+              <button type="button" class="map-station-btn ${curLoc === "Điểm chính" ? "is-current" : ""}" data-direct-go="Điểm chính">
+                <span class="map-station-dot main">${ICONS.reception}</span>
+                <span class="map-station-name">Quầy Lễ tân</span>
+                <span class="map-station-here">Đang ở đây</span>
+                <span class="map-station-arrow" aria-hidden="true">${ICONS.arrowRight}</span>
+              </button>
+
+              <button type="button" class="map-station-btn ${curLoc === "Điểm phụ 1" ? "is-current" : ""}" data-direct-go="Điểm phụ 1">
+                <span class="map-station-dot sub1">${ICONS.coffee}</span>
+                <span class="map-station-name">Katinat</span>
+                <span class="map-station-here">Đang ở đây</span>
+                <span class="map-station-arrow" aria-hidden="true">${ICONS.arrowRight}</span>
+              </button>
+
+              <button type="button" class="map-station-btn ${curLoc === "Điểm phụ 2" ? "is-current" : ""}" data-direct-go="Điểm phụ 2">
+                <span class="map-station-dot sub2">${ICONS.utensils}</span>
+                <span class="map-station-name">KFC</span>
+                <span class="map-station-here">Đang ở đây</span>
+                <span class="map-station-arrow" aria-hidden="true">${ICONS.arrowRight}</span>
+              </button>
+            </div>
           </div>
 
           ${isStaff() ? `
-            <div class="map-action-row">
-              <button type="button" class="btn btn-danger btn-sm" id="btn-map-stop">${ICONS.stop}<span>Dừng robot</span></button>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra 3 điểm</span></button>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center;padding-top:4px;border-top:1px solid var(--border)">
-              <select id="select-init-station" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--border);font-size:13px;background:#fff;color:var(--ink)">
-                <option value="Điểm chính">Đặt ban đầu: Điểm chính</option>
-                <option value="Điểm phụ 1">Đặt ban đầu: Điểm phụ 1</option>
-                <option value="Điểm phụ 2">Đặt ban đầu: Điểm phụ 2</option>
-              </select>
-              <button type="button" class="btn btn-soft btn-sm" id="btn-set-init-station">${ICONS.pin}<span>Đặt vị trí</span></button>
+            <div class="map-dock-panel">
+              <div class="map-panel-head">
+                <span class="map-panel-title">Thao tác vận hành</span>
+              </div>
+              <div class="map-action-row">
+                <button type="button" class="btn btn-outline btn-sm" id="btn-map-patrol">${ICONS.nav}<span>Tuần tra 3 điểm</span></button>
+                <button type="button" class="btn btn-danger btn-sm" id="btn-map-stop">${ICONS.stop}<span>Dừng robot</span></button>
+              </div>
+              <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+                <div style="font-size:12px;font-weight:700;color:var(--ink-secondary)">Đồng bộ vị trí ban đầu</div>
+                <div class="map-init-row">
+                  <select id="select-init-station" class="map-init-select">
+                    <option value="Điểm chính">Quầy Lễ tân</option>
+                    <option value="Điểm phụ 1">Katinat</option>
+                    <option value="Điểm phụ 2">KFC</option>
+                  </select>
+                  <button type="button" class="btn btn-soft btn-sm" id="btn-set-init-station">${ICONS.pin}<span>Đặt vị trí</span></button>
+                </div>
+              </div>
             </div>
           ` : ""}
-        </div>
+        </aside>
       </div>
     `;
 
-    try {
-      state.mapGraph = await apiRequest("/api/map/graph", { method: "GET" });
-    } catch (_) {}
-
     const canvas = document.getElementById("mall-map-canvas");
+    if (!canvas) return;
     state.renderPose.x = Number(state.robot.map_x || 1000);
     state.renderPose.y = Number(state.robot.map_y || 220);
     state.renderPose.heading = Number(state.robot.heading ?? 270);
     state.mapCam.initialized = false;
     fitMapCamera(canvas);
+    if (typeof ResizeObserver !== "undefined") {
+      if (state.mapResizeObserver) {
+        try { state.mapResizeObserver.disconnect(); } catch (_) {}
+      }
+      const shell = document.getElementById("gmap-shell");
+      if (shell) {
+        state.mapResizeObserver = new ResizeObserver(() => {
+          if (state.route === "/map") {
+            fitMapCamera(document.getElementById("mall-map-canvas"));
+          }
+        });
+        state.mapResizeObserver.observe(shell);
+      }
+    }
     startMapAnimationLoop();
+
+    apiRequest("/api/map/graph", { method: "GET" })
+      .then(g => {
+        if (g && g.nodes) state.mapGraph = g;
+      })
+      .catch(() => {});
 
     // Điều robot trực tiếp khi bấm 1 trong 3 nút điểm trạm
     root.querySelectorAll("[data-direct-go]").forEach(btn => {
@@ -1329,7 +1542,7 @@
             body: JSON.stringify({ target: targetName })
           });
           if (Array.isArray(res.path)) state.navPath = res.path;
-          showToast(`Robot đang di chuyển đến ${targetName}.`, "success");
+          showToast(`Robot đang di chuyển đến ${stationDisplayName(targetName)}.`, "success");
         } catch (err) {
           showToast(err.message, "error");
         }
@@ -1341,7 +1554,7 @@
       const rect = canvas.getBoundingClientRect();
       const cx = rect.width / 2;
       const cy = rect.height / 2;
-      const minScale = Math.min(rect.width / WORLD_W, rect.height / WORLD_H);
+      const minScale = getMapMinScale(rect);
       const next = Math.max(minScale, Math.min(minScale * 2.4, state.mapCam.targetScale * factor));
       const ratio = next / state.mapCam.targetScale;
       state.mapCam.targetTx = cx - (cx - state.mapCam.targetTx) * ratio;
@@ -1354,10 +1567,11 @@
     document.getElementById("btn-zoom-out").addEventListener("click", () => zoomBy(0.8));
     document.getElementById("btn-recenter-robot").addEventListener("click", () => fitMapCamera(canvas));
 
-    // Pan + Chạm trực tiếp điểm trên bản đồ để điều robot tới đó
+    // Pan + Hover + Chạm trực tiếp điểm trên bản đồ để điều robot tới đó
     let dragging = false;
     let moved = false;
     let startX = 0, startY = 0, origTx = 0, origTy = 0;
+    state.hoveredPlaceId = null;
 
     canvas.addEventListener("pointerdown", (e) => {
       dragging = true;
@@ -1371,13 +1585,24 @@
     });
 
     canvas.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
+      if (!dragging) {
+        const pt = screenToWorld(e.clientX, e.clientY);
+        const hit = MALL_PLACES.find(p => pt.x >= p.x && pt.x <= p.x + p.w && pt.y >= p.y && pt.y <= p.y + p.h);
+        state.hoveredPlaceId = hit ? hit.id : null;
+        canvas.style.cursor = hit ? "pointer" : "grab";
+        return;
+      }
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       if (Math.hypot(dx, dy) > 5) moved = true;
       state.mapCam.targetTx = origTx + dx;
       state.mapCam.targetTy = origTy + dy;
       clampCamera(canvas);
+    });
+
+    canvas.addEventListener("pointerleave", () => {
+      state.hoveredPlaceId = null;
+      if (!dragging) canvas.style.cursor = "grab";
     });
 
     canvas.addEventListener("pointerup", async (e) => {
@@ -1407,7 +1632,7 @@
         try {
           const res = await apiRequest("/api/nav/start", {
             method: "POST",
-            body: JSON.stringify({ target: hit.name })
+            body: JSON.stringify({ target: hit.apiTarget || hit.name })
           });
           if (Array.isArray(res.path)) state.navPath = res.path;
           showToast(`Robot đang di chuyển đến ${hit.name}.`, "success");
@@ -1616,37 +1841,34 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    // Nền sạch chuẩn Google Maps Indoor (không vẽ hình thừa ngoài tòa nhà)
-    ctx.fillStyle = "#eaeef4";
+    // Nền bản đồ kỹ thuật sạch sáng với lưới chấm tọa độ tinh tế (full-bleed)
+    ctx.fillStyle = "#f8fafc";
     ctx.fillRect(0, 0, rect.width, rect.height);
+
+    // Lưới chấm mờ trong không gian màn hình để luôn sắc nét ở mọi mức zoom
+    const gridStep = Math.max(18, Math.round(32 * state.mapCam.scale));
+    const offsetX = ((state.mapCam.tx % gridStep) + gridStep) % gridStep;
+    const offsetY = ((state.mapCam.ty % gridStep) + gridStep) % gridStep;
+    ctx.fillStyle = "rgba(148, 163, 184, 0.34)";
+    for (let gx = offsetX; gx < rect.width; gx += gridStep) {
+      for (let gy = offsetY; gy < rect.height; gy += gridStep) {
+        ctx.fillRect(gx - 0.75, gy - 0.75, 1.5, 1.5);
+      }
+    }
 
     ctx.save();
     ctx.translate(state.mapCam.tx, state.mapCam.ty);
     ctx.scale(state.mapCam.scale, state.mapCam.scale);
 
-    // 1. Khối tòa nhà TTTM MegaMall sạch, mềm mại (lối đi trắng thoáng)
-    ctx.save();
-    ctx.shadowColor = "rgba(15, 23, 42, 0.09)";
-    ctx.shadowBlur = 28;
-    ctx.shadowOffsetY = 8;
-    ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = "#d5dde8";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(38, 34, 1124, 666, 28);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // 2. Vẽ tuyến vạch line đen thực tế theo đúng sơ đồ (1 Điểm chính + 2 Điểm phụ)
+    // 1. Khung tuyến hành lang & vạch line đen thực tế (1 Điểm chính + 2 Điểm phụ)
     const activeGraph = getActiveGraph();
     const graphNodes = activeGraph.nodes || {};
     const graphEdges = activeGraph.edges || [];
 
-    // Nền hành lang nhạt dưới đường line
+    // Nền hành lang sáng có viền mảnh tạo độ sâu
     ctx.save();
-    ctx.strokeStyle = "#f1f5f9";
-    ctx.lineWidth = 48;
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 58;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     graphEdges.forEach(([u, v]) => {
@@ -1658,11 +1880,35 @@
       ctx.stroke();
     });
 
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 52;
+    graphEdges.forEach(([u, v]) => {
+      const pu = graphNodes[u], pv = graphNodes[v];
+      if (!pu || !pv) return;
+      ctx.beginPath();
+      ctx.moveTo(pu.x, pu.y);
+      ctx.lineTo(pv.x, pv.y);
+      ctx.stroke();
+    });
+
     // Vạch line đen chính để robot dò line
-    ctx.strokeStyle = "#1e293b";
-    ctx.lineWidth = 11;
-    ctx.lineCap = "square";
-    ctx.lineJoin = "miter";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 12;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    graphEdges.forEach(([u, v]) => {
+      const pu = graphNodes[u], pv = graphNodes[v];
+      if (!pu || !pv) return;
+      ctx.beginPath();
+      ctx.moveTo(pu.x, pu.y);
+      ctx.lineTo(pv.x, pv.y);
+      ctx.stroke();
+    });
+
+    // Đường tâm mờ trên vạch line cho cảm giác kỹ thuật sắc nét
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([8, 12]);
     graphEdges.forEach(([u, v]) => {
       const pu = graphNodes[u], pv = graphNodes[v];
       if (!pu || !pv) return;
@@ -1673,64 +1919,102 @@
     });
     ctx.restore();
 
-    // Đánh dấu 2 nút cua / ngã ba (Ngã ba giữa & Góc cua trái)
+    // Đánh dấu 2 nút giao trên tuyến line (gọn sạch, không hiện chữ Ngã rẽ 1 / Ngã rẽ 2)
     ["J_MID", "J_LEFT"].forEach(jid => {
       const jn = graphNodes[jid];
       if (!jn) return;
       ctx.save();
       ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#334155";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.arc(jn.x, jn.y, 11, 0, Math.PI * 2);
+      ctx.arc(jn.x, jn.y, 9.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = "700 12px Inter, sans-serif";
-      ctx.fillStyle = "#475569";
-      ctx.fillText(jn.label || jid, jn.x, jn.y - 26);
+      ctx.fillStyle = "#64748b";
+      ctx.beginPath();
+      ctx.arc(jn.x, jn.y, 3.4, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     });
 
-    // 3. 3 Trạm điểm (1 Điểm chính + 2 Điểm phụ)
+    // 3. 3 Điểm địa danh (Quầy Lễ tân, Katinat, KFC) — chỉ gồm icon + tên gọn gàng
+    const curLocName = String(state.robot.current_location || "").trim();
     MALL_PLACES.forEach(p => {
       const catMatch = state.mapCategory === "all" || p.category === state.mapCategory;
       const isSelected = state.selectedPlaceId === p.id;
+      const isHovered = state.hoveredPlaceId === p.id;
+      const isCurrent = curLocName === p.apiTarget || curLocName === p.name;
+      const node = graphNodes[p.nodeId];
 
       ctx.save();
       ctx.globalAlpha = catMatch ? 1 : 0.32;
-      ctx.fillStyle = p.fill;
-      ctx.strokeStyle = isSelected ? "#1a73e8" : "#dce3ec";
-      ctx.lineWidth = isSelected ? 3 : 1.4;
+
+      // Đầu nút kết nối giữa điểm và vạch line
+      if (node) {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(node.x, node.y + 12);
+        ctx.lineTo(p.labelX, p.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Thẻ địa điểm nổi mềm mại
+      ctx.save();
+      ctx.shadowColor = isHovered || isCurrent ? "rgba(37, 99, 235, 0.16)" : "rgba(15, 23, 42, 0.08)";
+      ctx.shadowBlur = isHovered || isCurrent ? 20 : 12;
+      ctx.shadowOffsetY = isHovered ? 6 : 4;
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = isSelected || isHovered || isCurrent ? p.color : (p.border || "#dce3ec");
+      ctx.lineWidth = isSelected || isHovered || isCurrent ? 2.6 : 1.6;
       ctx.beginPath();
       ctx.roundRect(p.x, p.y, p.w, p.h, 16);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
 
-      // Huy hiệu tròn POI + icon vector vẽ cân giữa hoàn hảo
-      const pinX = p.labelX;
-      const pinY = p.labelY - 20;
-      ctx.fillStyle = p.color;
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2.5;
+      // Dải màu nhấn đầu thẻ
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(pinX, pinY, 14, 0, Math.PI * 2);
+      ctx.roundRect(p.x + 1, p.y + 1, p.w - 2, 6, [15, 15, 0, 0]);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.restore();
+
+      // Icon ở trên căn giữa + Tên địa điểm căn giữa phía dưới
+      const cx = p.x + p.w / 2;
+      const badgeY = p.y + 33;
+      ctx.fillStyle = p.fill;
+      ctx.strokeStyle = p.border || p.color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(cx - 18, badgeY - 18, 36, 36, 11);
       ctx.fill();
       ctx.stroke();
 
-      drawPoiGlyph(ctx, p.iconType, pinX, pinY);
+      drawPoiGlyph(ctx, p.iconType, cx, badgeY, p.color);
 
-      // Tên cửa hàng căn giữa chuẩn + viền trắng mềm
-      ctx.font = "700 14px 'Plus Jakarta Sans', Inter, sans-serif";
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.94)";
-      ctx.strokeText(p.name, p.labelX, p.labelY + 10);
-      ctx.fillStyle = "#1e293b";
-      ctx.fillText(p.name, p.labelX, p.labelY + 10);
-
-      ctx.font = "500 11.5px Inter, sans-serif";
-      ctx.fillStyle = "#64748b";
-      ctx.fillText(p.sub, p.labelX, p.labelY + 28);
+      ctx.textAlign = "center";
+      ctx.font = "800 15px 'Plus Jakarta Sans', Inter, sans-serif";
+      ctx.fillStyle = isCurrent ? p.color : "#0f172a";
+      ctx.fillText(p.name, cx, p.y + 68);
       ctx.restore();
     });
 
@@ -1762,18 +2046,21 @@
       ctx.fillText(t.label, t.x, t.y);
     });
 
-    // 6. Tuyến đường chỉ dẫn Google Maps (chỉ vẽ đoạn CÒN LẠI phía trước Bé Robi — không vòng ngược)
+    // 6. Tuyến đường chỉ dẫn (chỉ vẽ đoạn CÒN LẠI phía trước Bé Robi — bám chính xác tuyệt đối lên vạch line)
     const nodes = getActiveGraph().nodes || {};
-    const isLiveNav = state.navPath && state.navPath.length > 1;
+    const isLiveNav = state.navPath && state.navPath.length >= 1;
     const routeNodes = isLiveNav ? state.navPath : state.previewPath;
     if (routeNodes && routeNodes.length >= 1) {
       let graphPts = routeNodes.map(id => nodes[id]).filter(Boolean);
       const curPos = { x: state.renderPose.x, y: state.renderPose.y };
 
-      // Cắt bỏ các điểm đã đi qua phía sau robot để tuyến xanh luôn thu ngắn mượt phía trước như Google Maps
+      // Chỉ cắt bỏ nút đầu nếu robot THỰC SỰ đang nằm trên đoạn giữa graphPts[i] -> graphPts[i+1].
+      // Lưu ý: backend autonomous_navigator đã cắt sẵn active_path_nodes bắt đầu từ nút kế tiếp (VD: [J_MID, SUB_1]),
+      // nên KHÔNG được cắt nhầm nút J_MID khi robot đang tiến về J_MID!
       if (graphPts.length >= 2) {
-        let bestSeg = 0;
+        let bestSeg = -1;
         let bestDist = Infinity;
+        let bestT = 0;
         for (let i = 0; i < graphPts.length - 1; i++) {
           const a = graphPts[i], b = graphPts[i + 1];
           const vx = b.x - a.x, vy = b.y - a.y;
@@ -1784,12 +2071,26 @@
           if (d < bestDist) {
             bestDist = d;
             bestSeg = i;
+            bestT = t;
           }
         }
-        graphPts = graphPts.slice(bestSeg + 1);
+        if (bestSeg >= 0 && bestDist < 28 && bestT > 0.02) {
+          graphPts = graphPts.slice(bestSeg + 1);
+        }
       }
 
-      const pts = orthogonalizePoints([curPos].concat(graphPts));
+      // Căn tọa độ điểm bắt đầu lên đúng trục vạch line tới nút kế tiếp để dây không bao giờ lệch
+      let startPt = curPos;
+      if (graphPts.length >= 1) {
+        const nextNode = graphPts[0];
+        if (Math.abs(curPos.y - nextNode.y) < 18) {
+          startPt = { x: curPos.x, y: nextNode.y };
+        } else if (Math.abs(curPos.x - nextNode.x) < 18) {
+          startPt = { x: nextNode.x, y: curPos.y };
+        }
+      }
+
+      const pts = orthogonalizePoints([startPt].concat(graphPts));
       if (pts.length > 1) {
         ctx.strokeStyle = "#1557b0";
         ctx.lineWidth = 10;
@@ -1890,12 +2191,24 @@
     ctx.fill();
     ctx.restore();
 
-    ctx.font = "800 13px 'Plus Jakarta Sans', Inter, sans-serif";
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = "#ffffff";
-    ctx.strokeText("Bé Robi", rx, ry + 28);
-    ctx.fillStyle = "#1a73e8";
-    ctx.fillText("Bé Robi", rx, ry + 28);
+    // Nhãn pill "Bé Robi" đặt phía trên robot để không đè lên thẻ Điểm chính bên dưới
+    const tagText = "Bé Robi";
+    ctx.font = "800 12.5px 'Plus Jakarta Sans', Inter, sans-serif";
+    const tagW = ctx.measureText(tagText).width + 18;
+    const tagH = 24;
+    const tagY = ry - 34;
+    ctx.save();
+    ctx.shadowColor = "rgba(37, 99, 235, 0.25)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = "#2563eb";
+    ctx.beginPath();
+    ctx.roundRect(rx - tagW / 2, tagY - tagH / 2, tagW, tagH, 12);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(tagText, rx, tagY + 0.5);
 
     ctx.restore();
   }
@@ -1916,10 +2229,12 @@
 
         <div class="quick-prompts">
           ${[
-            "Highlands Coffee ở đâu?",
-            "Nhà vệ sinh nằm ở khu nào?",
-            "Hướng dẫn nhận hàng bằng mã PIN",
-            "Tình trạng pin của Bé Robi"
+            "Katinat ở đâu?",
+            "KFC ở đâu?",
+            "Quầy Lễ tân ở đâu?",
+            "Giờ mở cửa và chỗ gửi xe",
+            "Bị thất lạc đồ thì làm sao?",
+            "Lạc người thân hoặc cần y tế"
           ].map(q => `<button type="button" class="chip-btn" data-prompt="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join("")}
         </div>
 
@@ -1954,24 +2269,123 @@
   function renderChatMessages() {
     const box = document.getElementById("chat-messages");
     if (!box) return;
-    box.innerHTML = state.chatHistory.map(m => `
-      <div class="msg-row ${m.sender}">
-        <div class="msg-bubble">${escapeHtml(m.text)}</div>
-      </div>
-    `).join("");
+    box.innerHTML = state.chatHistory.map(m => {
+      const navBtnHtml = (m.sender === "bot" && m.navAction && m.navAction.target)
+        ? `<div class="chat-nav-action">
+             <button type="button" class="btn btn-primary btn-sm chat-nav-btn"
+                     data-chat-nav-target="${escapeHtml(m.navAction.target)}"
+                     data-chat-nav-label="${escapeHtml(m.navAction.label || stationDisplayName(m.navAction.target))}">
+               ${ICONS.nav}<span>Dẫn đường đến ${escapeHtml(m.navAction.label || stationDisplayName(m.navAction.target))}</span>
+             </button>
+           </div>`
+        : "";
+      return `
+        <div class="msg-row ${m.sender}">
+          <div class="msg-bubble">
+            <div>${escapeHtml(m.text)}</div>
+            ${navBtnHtml}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    box.querySelectorAll("[data-chat-nav-target]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const target = btn.dataset.chatNavTarget;
+        const label = btn.dataset.chatNavLabel || stationDisplayName(target);
+        btn.disabled = true;
+        try {
+          const res = await apiRequest("/api/nav/start", {
+            method: "POST",
+            body: JSON.stringify({ target })
+          });
+          if (Array.isArray(res.path)) state.navPath = res.path;
+          showToast(`Bé Robi đang dẫn đường đến ${label}.`, "success");
+          navigate("/map");
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message, "error");
+        }
+      });
+    });
+
     box.scrollTop = box.scrollHeight;
   }
 
-  async function sendChatMessage(text) {
-    state.chatHistory.push({ sender: "user", text });
+  function getDefaultChatHistory() {
+    return [
+      {
+        sender: "bot",
+        text: "Xin chào quý khách! Em là Bé Robi — trợ lý hướng dẫn tại TTTM MegaMall. Anh/chị cần chỉ đường đến Quầy Lễ tân, Katinat, KFC hoặc hỏi về tiện ích, gửi xe, hỗ trợ sự cố cứ nhắn cho em nhé!"
+      }
+    ];
+  }
+
+  function getChatStorageKey() {
+    if (state.user && state.user.username) {
+      return `robi_chat_history_${state.user.username}`;
+    }
+    return null; // Khách tham quan không lưu vào localStorage -> F5 tự mất
+  }
+
+  function loadChatHistoryForCurrentUser() {
+    state.chatBusy = false;
+    const key = getChatStorageKey();
+    if (!key) {
+      state.chatHistory = getDefaultChatHistory();
+      renderChatMessages();
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          state.chatHistory = parsed.filter(m => m && m.text && m.text !== "Bé Robi đang suy nghĩ...");
+          if (!state.chatHistory.length) state.chatHistory = getDefaultChatHistory();
+          renderChatMessages();
+          return;
+        }
+      }
+    } catch (_) {}
+    state.chatHistory = getDefaultChatHistory();
     renderChatMessages();
+  }
+
+  function saveChatHistoryForCurrentUser() {
+    const key = getChatStorageKey();
+    if (!key) return;
+    try {
+      const clean = state.chatHistory
+        .filter(m => m && m.text && m.text !== "Bé Robi đang suy nghĩ...")
+        .slice(-60);
+      localStorage.setItem(key, JSON.stringify(clean));
+    } catch (_) {}
+  }
+
+  async function sendChatMessage(text) {
+    if (state.chatBusy) return;
+    state.chatBusy = true;
+    const btnSend = document.getElementById("btn-send-chat");
+    if (btnSend) btnSend.disabled = true;
+
+    const ownerKeyAtSend = getChatStorageKey();
+    state.chatHistory.push({ sender: "user", text });
+    const typingEntry = { sender: "bot", text: "Bé Robi đang suy nghĩ...", navAction: null };
+    state.chatHistory.push(typingEntry);
+    saveChatHistoryForCurrentUser();
+    renderChatMessages();
+
     try {
       const res = await apiRequest("/api/ai/chat", {
         method: "POST",
-        body: JSON.stringify({ message: text, role: getRole() })
+        body: JSON.stringify({ message: text })
       });
+      if (getChatStorageKey() !== ownerKeyAtSend) return;
       const reply = res.reply || "Dạ em Robi đã ghi nhận câu hỏi của quý khách ạ.";
-      state.chatHistory.push({ sender: "bot", text: reply });
+      typingEntry.text = reply;
+      typingEntry.navAction = res.navAction || null;
+      saveChatHistoryForCurrentUser();
       renderChatMessages();
       if (state.voiceEnabled && "speechSynthesis" in window) {
         const utter = new SpeechSynthesisUtterance(reply);
@@ -1980,106 +2394,111 @@
         window.speechSynthesis.speak(utter);
       }
     } catch (err) {
-      state.chatHistory.push({ sender: "bot", text: err.message });
+      if (getChatStorageKey() !== ownerKeyAtSend) return;
+      typingEntry.text = err.message;
+      saveChatHistoryForCurrentUser();
       renderChatMessages();
+    } finally {
+      state.chatBusy = false;
+      const btn = document.getElementById("btn-send-chat");
+      if (btn) btn.disabled = false;
     }
   }
 
-  // --- VIEW 5: ĐIỀU HÀNH (MANAGER & ADMIN) — CÓ MÀN HÌNH CAMERA CSI ---
+  // --- VIEW 5: ĐIỀU HÀNH (MANAGER & ADMIN) — MÀN HÌNH QUAN SÁT & ĐIỀU KHIỂN ---
   async function renderOperationsView(root) {
     if (state.camRafId) {
       cancelAnimationFrame(state.camRafId);
       state.camRafId = null;
     }
 
-    const dlInit = Number(state.robot.ultrasonic_left_cm ?? state.robot.obstacle_cm ?? 45);
-    const drInit = Number(state.robot.ultrasonic_right_cm ?? state.robot.obstacle_cm ?? 45);
+    const leftInfo = obstacleToLabel(state.robot.ultrasonic_left_cm ?? state.robot.obstacle_cm ?? 45);
+    const rightInfo = obstacleToLabel(state.robot.ultrasonic_right_cm ?? state.robot.obstacle_cm ?? 45);
+    const frontInfo = obstacleToLabel(state.robot.obstacle_cm ?? 45);
 
     root.innerHTML = `
       <div class="stack-lg">
-        <!-- HÀNG 1: 2 CẢM BIẾN HC-SR04 HAI BÊN + CAMERA CSI Ở GIỮA -->
+        <!-- HÀNG 1: CẢNH BÁO HAI BÊN + MÀN HÌNH QUAN SÁT Ở GIỮA -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">${ICONS.camera}<span>Camera CSI (Giữa) & 2x HC-SR04 Trái / Phải</span></h2>
+            <h2 class="card-title">${ICONS.camera}<span>Màn hình quan sát & Cảnh báo hai bên</span></h2>
             <span class="badge badge-blue" id="ctrl-direction">${escapeHtml(state.robot.direction)}</span>
           </div>
 
           <div class="ops-cockpit-grid">
-            <!-- HC-SR04 TRÁI -->
+            <!-- BÊN TRÁI -->
             <div class="ops-sonar-card">
-              <div class="ops-sonar-title">HC-SR04 Trái</div>
-              <div class="ops-sonar-val" id="ops-us-left-val">${dlInit.toFixed(0)} cm</div>
+              <div class="ops-sonar-title">Phía bên trái</div>
+              <div class="ops-sonar-val" style="font-size:17px" id="ops-us-left-val">${leftInfo.short}</div>
               <div class="ops-sonar-meter">
-                <div class="ops-sonar-fill" id="ops-us-left-bar" style="width:${Math.max(6, Math.min(100, dlInit))}%"></div>
+                <div class="ops-sonar-fill" id="ops-us-left-bar" style="width:${leftInfo.pct}%;background:${leftInfo.bar}"></div>
               </div>
-              <span class="badge badge-teal" id="ops-us-left-status">${dlInit < 18 ? "Rất gần" : dlInit < 30 ? "Cảnh báo" : "Thoáng"}</span>
-              <div class="ops-sonar-sub">90° Trái • GPIO 17/27</div>
+              <span class="badge ${leftInfo.cls}" id="ops-us-left-status">${leftInfo.text}</span>
             </div>
 
-            <!-- CAMERA CSI Ở GIỮA -->
+            <!-- MÀN HÌNH QUAN SÁT Ở GIỮA -->
             <div class="cam-viewport ops-cockpit-cam">
-              <img id="robot-cam-img" src="/api/camera/stream?t=${Date.now()}" alt="Camera CSI trực tiếp">
+              <img id="robot-cam-img" alt="Hình ảnh trực tiếp từ robot">
               <canvas id="robot-cam-canvas" width="960" height="540" class="hidden"></canvas>
               <div class="cam-top-bar">
-                <span class="cam-pill"><span class="cam-rec-dot"></span><span id="cam-live-badge">Camera CSI • Trực tiếp</span></span>
+                <span class="cam-pill"><span class="cam-rec-dot"></span><span id="cam-live-badge">Hình ảnh trực tiếp</span></span>
               </div>
               <div class="cam-bottom-bar">
                 <span class="cam-pill" id="cam-hud-loc">${escapeHtml(state.robot.current_location)}</span>
-                <span class="cam-pill" id="cam-hud-dir">${escapeHtml(state.robot.direction)} • ${state.robot.speed}%</span>
+                <span class="cam-pill" id="cam-hud-dir">${escapeHtml(state.robot.direction)}</span>
               </div>
             </div>
 
-            <!-- HC-SR04 PHẢI -->
+            <!-- BÊN PHẢI -->
             <div class="ops-sonar-card">
-              <div class="ops-sonar-title">HC-SR04 Phải</div>
-              <div class="ops-sonar-val" id="ops-us-right-val">${drInit.toFixed(0)} cm</div>
+              <div class="ops-sonar-title">Phía bên phải</div>
+              <div class="ops-sonar-val" style="font-size:17px" id="ops-us-right-val">${rightInfo.short}</div>
               <div class="ops-sonar-meter">
-                <div class="ops-sonar-fill" id="ops-us-right-bar" style="width:${Math.max(6, Math.min(100, drInit))}%"></div>
+                <div class="ops-sonar-fill" id="ops-us-right-bar" style="width:${rightInfo.pct}%;background:${rightInfo.bar}"></div>
               </div>
-              <span class="badge badge-teal" id="ops-us-right-status">${drInit < 18 ? "Rất gần" : drInit < 30 ? "Cảnh báo" : "Thoáng"}</span>
-              <div class="ops-sonar-sub">90° Phải • GPIO 23/24</div>
+              <span class="badge ${rightInfo.cls}" id="ops-us-right-status">${rightInfo.text}</span>
             </div>
           </div>
         </div>
 
-        <!-- HÀNG 2: BÀN LÁI ĐIỀU KHIỂN & ĐẶT VỊ TRÍ BAN ĐẦU -->
+        <!-- HÀNG 2: ĐIỀU KHIỂN DI CHUYỂN & ĐẶT VỊ TRÍ BAN ĐẦU -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">${ICONS.gamepad}<span>Bàn lái điều khiển 4WD & Vị trí robot</span></h2>
+            <h2 class="card-title">${ICONS.gamepad}<span>Điều khiển di chuyển & Vị trí robot</span></h2>
           </div>
 
           <div class="grid-2" style="align-items:center">
             <div class="dpad-grid">
-              <button type="button" class="dpad-btn" data-drive="turn_left">${ICONS.rotateLeft}<span>Xoay trái</span></button>
-              <button type="button" class="dpad-btn" data-drive="forward">${ICONS.arrowUp}<span>Tiến (W)</span></button>
-              <button type="button" class="dpad-btn" data-drive="turn_right">${ICONS.rotateRight}<span>Xoay phải</span></button>
-              <button type="button" class="dpad-btn" data-drive="strafe_left">${ICONS.arrowLeft}<span>Rẽ trái</span></button>
-              <button type="button" class="dpad-btn dpad-stop" data-drive="stop">${ICONS.stop}<span>Dừng</span></button>
-              <button type="button" class="dpad-btn" data-drive="strafe_right">${ICONS.arrowRight}<span>Rẽ phải</span></button>
               <div></div>
-              <button type="button" class="dpad-btn" data-drive="backward">${ICONS.arrowDown}<span>Lùi (S)</span></button>
+              <button type="button" class="dpad-btn" data-drive="forward">${ICONS.arrowUp}<span>Tiến</span></button>
+              <div></div>
+              <button type="button" class="dpad-btn" data-drive="spin_left">${ICONS.rotateLeft}<span>Xoay trái</span></button>
+              <button type="button" class="dpad-btn dpad-stop" data-drive="stop">${ICONS.stop}<span>Dừng</span></button>
+              <button type="button" class="dpad-btn" data-drive="spin_right">${ICONS.rotateRight}<span>Xoay phải</span></button>
+              <div></div>
+              <button type="button" class="dpad-btn" data-drive="backward">${ICONS.arrowDown}<span>Lùi</span></button>
               <div></div>
             </div>
 
             <div style="display:flex;flex-direction:column;gap:12px">
               <div class="field">
-                <label for="speed-slider">Tốc độ động cơ: <strong id="speed-value">${state.robot.speed}%</strong></label>
+                <label for="speed-slider">Mức tốc độ: <strong id="speed-value">${speedToLabel(state.robot.speed)}</strong></label>
                 <input type="range" id="speed-slider" min="20" max="100" step="5" value="${state.robot.speed}">
               </div>
               <div style="display:flex;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--border)">
-                <select id="ops-init-station" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--border);font-size:13px;background:#fff;color:var(--ink)">
-                  <option value="Điểm chính">Đặt ban đầu: Điểm chính</option>
-                  <option value="Điểm phụ 1">Đặt ban đầu: Điểm phụ 1</option>
-                  <option value="Điểm phụ 2">Đặt ban đầu: Điểm phụ 2</option>
+                <select id="ops-init-station" class="map-init-select">
+                  <option value="Điểm chính">Đặt ban đầu: Quầy Lễ tân</option>
+                  <option value="Điểm phụ 1">Đặt ban đầu: Katinat</option>
+                  <option value="Điểm phụ 2">Đặt ban đầu: KFC</option>
                 </select>
                 <button type="button" class="btn btn-soft btn-sm" id="btn-ops-set-init">${ICONS.pin}<span>Đặt vị trí</span></button>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button type="button" class="btn btn-danger btn-sm btn-full" id="btn-ctrl-estop">Dừng khẩn cấp toàn bộ động cơ</button>
+                <button type="button" class="btn btn-danger btn-sm btn-full" id="btn-ctrl-estop">Dừng khẩn cấp robot</button>
               </div>
               <div class="muted-text" style="font-size:12.5px">
                 Vị trí: <strong id="ctrl-location">${escapeHtml(state.robot.current_location)}</strong> •
-                Siêu âm: <strong id="ctrl-obstacle">${escapeHtml(state.robot.obstacle_status)}</strong>
+                An toàn: <strong id="ctrl-obstacle">${frontInfo.short}</strong>
               </div>
             </div>
           </div>
@@ -2092,12 +2511,14 @@
     const camCanvas = document.getElementById("robot-cam-canvas");
     if (camImg && camCanvas) {
       camImg.addEventListener("error", () => {
+        if (camImg.dataset.stopped === "1" || state.route !== "/dieu-hanh" || document.hidden) return;
         camImg.classList.add("hidden");
         camCanvas.classList.remove("hidden");
         const badge = document.getElementById("cam-live-badge");
-        if (badge) badge.textContent = "Camera mô phỏng (chưa gắn cam)";
+        if (badge) badge.textContent = "Màn hình quan sát tạm thời";
         startCameraFeedLoop();
       });
+      startCameraStream();
     }
 
     // Đặt vị trí ban đầu của robot ngay trên trang Điều hành
@@ -2140,12 +2561,13 @@
       };
       btn.addEventListener("pointerup", release);
       btn.addEventListener("pointerleave", release);
+      btn.addEventListener("pointercancel", release);
     });
 
     const slider = document.getElementById("speed-slider");
     slider.addEventListener("input", () => {
       state.robot.speed = Number(slider.value);
-      document.getElementById("speed-value").textContent = `${state.robot.speed}%`;
+      document.getElementById("speed-value").textContent = speedToLabel(state.robot.speed);
     });
 
     document.getElementById("btn-ctrl-estop").addEventListener("click", triggerEmergencyStop);
@@ -2230,17 +2652,15 @@
           ctx.fillStyle = safeColor;
           ctx.font = "700 15px Inter, sans-serif";
           ctx.textAlign = "center";
-          ctx.fillText(`Vật cản phía trước: ${dist.toFixed(0)} cm`, vpX, vpY - 52);
+          ctx.fillText("Chú ý có vật cản phía trước", vpX, vpY - 52);
         }
       }
 
-      // Cập nhật chữ HUD overlay
-      const dEl = document.getElementById("cam-hud-dist");
+      // Cập nhật chữ HUD overlay (không hiển thị thông số kỹ thuật)
       const lEl = document.getElementById("cam-hud-loc");
       const dirEl = document.getElementById("cam-hud-dir");
-      if (dEl) dEl.textContent = `Siêu âm: ${Number(state.robot.obstacle_cm ?? 45).toFixed(0)} cm`;
-      if (lEl) lEl.textContent = state.robot.current_location || "Sảnh Trung Tâm";
-      if (dirEl) dirEl.textContent = `${state.robot.direction || "Đứng yên"} • ${state.robot.speed}%`;
+      if (lEl) lEl.textContent = stationDisplayName(state.robot.current_location);
+      if (dirEl) dirEl.textContent = state.robot.direction || "Đứng yên";
 
       state.camRafId = requestAnimationFrame(drawCam);
     };
@@ -2299,13 +2719,13 @@
 
   // --- VIEW 6: CÀI ĐẶT & HỆ THỐNG (ADMIN) ---
   async function renderSettingsView(root) {
+    if (state.settingsTab === "gpio") state.settingsTab = "users";
     root.innerHTML = `
       <div class="card">
         <div class="tab-bar">
           <button type="button" class="tab-btn ${state.settingsTab === "users" ? "active" : ""}" data-tab="users">${ICONS.users}<span>Tài khoản & Phân quyền</span></button>
-          <button type="button" class="tab-btn ${state.settingsTab === "ai" ? "active" : ""}" data-tab="ai">${ICONS.spark}<span>Cấu hình Trợ lý AI</span></button>
-          <button type="button" class="tab-btn ${state.settingsTab === "gpio" ? "active" : ""}" data-tab="gpio">${ICONS.cpu}<span>Phần cứng & 40 chân GPIO</span></button>
-          <button type="button" class="tab-btn ${state.settingsTab === "logs" ? "active" : ""}" data-tab="logs">${ICONS.list}<span>Nhật ký hệ thống</span></button>
+          <button type="button" class="tab-btn ${state.settingsTab === "ai" ? "active" : ""}" data-tab="ai">${ICONS.spark}<span>Trợ lý Hỏi đáp (OpenRouter)</span></button>
+          <button type="button" class="tab-btn ${state.settingsTab === "logs" ? "active" : ""}" data-tab="logs">${ICONS.list}<span>Nhật ký hoạt động</span></button>
         </div>
         <div id="settings-tab-body"></div>
       </div>
@@ -2321,7 +2741,6 @@
     const body = document.getElementById("settings-tab-body");
     if (state.settingsTab === "users") await renderUsersTab(body);
     else if (state.settingsTab === "ai") await renderAiConfigTab(body);
-    else if (state.settingsTab === "gpio") await renderGpioTab(body);
     else await renderLogsTab(body);
   }
 
@@ -2381,7 +2800,7 @@
         const list = res.users || [];
         tbody.innerHTML = list.map(u => `
           <tr>
-            <td><strong>${escapeHtml(u.fullName)}</strong></td>
+            <td><strong>${escapeHtml(formatStationText(u.fullName))}</strong></td>
             <td>${escapeHtml(u.username)}</td>
             <td><span class="badge ${u.role === "admin" ? "badge-blue" : "badge-teal"}">${ROLE_LABELS[u.role] || u.role}</span></td>
             <td><span class="badge ${u.isActive !== false ? "badge-teal" : "badge-red"}">${u.isActive !== false ? "Đang hoạt động" : "Đã khóa"}</span></td>
@@ -2437,33 +2856,57 @@
   }
 
   async function renderAiConfigTab(container) {
-    let cfg = { provider: "local", model: "gemini-1.5-flash", apiKey: "" };
+    let cfg = { provider: "openrouter", model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", apiKey: "" };
     try {
       cfg = Object.assign(cfg, await apiRequest("/api/ai/config", { method: "GET" }));
     } catch (_) {}
 
+    const freeModels = [
+      { id: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", label: "NVIDIA Nemotron 3 Nano Omni 30B (Miễn phí • Mặc định)" },
+      { id: "openrouter/free", label: "Tự động chọn model miễn phí nhanh nhất" },
+      { id: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B (Miễn phí)" },
+      { id: "google/gemma-3-27b-it:free", label: "Gemma 3 27B (Miễn phí)" },
+      { id: "mistralai/mistral-small-3.1-24b-instruct:free", label: "Mistral Small 3.1 (Miễn phí)" }
+    ];
+    const currentModel = cfg.model || "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free";
+    const modelOptionsHtml = freeModels.map(m =>
+      `<option value="${m.id}" ${currentModel === m.id ? "selected" : ""}>${m.label}</option>`
+    ).join("");
+
     container.innerHTML = `
-      <div style="max-width:560px">
-        <div id="ai-cfg-alert" class="alert-box hidden"></div>
-        <form id="ai-config-form" class="form-stack">
-          <div class="field">
-            <label for="ai-provider">Chế độ xử lý Trợ lý AI</label>
-            <select id="ai-provider">
-              <option value="local" ${cfg.provider === "local" ? "selected" : ""}>Xử lý nội bộ trên Raspberry Pi 4 (Không cần Internet)</option>
-              <option value="gemini" ${cfg.provider === "gemini" ? "selected" : ""}>Google Gemini Cloud</option>
-              <option value="openai" ${cfg.provider === "openai" ? "selected" : ""}>OpenAI Cloud</option>
-            </select>
+      <div class="grid-2" style="align-items:start">
+        <div>
+          <div id="ai-cfg-alert" class="alert-box hidden"></div>
+          <form id="ai-config-form" class="form-stack">
+            <div class="field">
+              <label for="ai-provider">Chế độ Trợ lý Hỏi đáp</label>
+              <select id="ai-provider">
+                <option value="openrouter" ${cfg.provider === "openrouter" ? "selected" : ""}>OpenRouter (Các model miễn phí)</option>
+                <option value="local" ${cfg.provider === "local" ? "selected" : ""}>Trợ lý nội bộ TTTM (Không cần Internet)</option>
+                <option value="gemini" ${cfg.provider === "gemini" ? "selected" : ""}>Google Gemini</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ai-model">Chọn model miễn phí (OpenRouter)</label>
+              <select id="ai-model">${modelOptionsHtml}</select>
+            </div>
+            <div class="field">
+              <label for="ai-key">Khóa kết nối OpenRouter (API Key)</label>
+              <input type="password" id="ai-key" value="${escapeHtml(cfg.apiKey || "")}" placeholder="Dán khóa sk-or-v1-... (để trống nếu dùng nội bộ)">
+            </div>
+            <button type="submit" class="btn btn-primary">Lưu cấu hình Trợ lý</button>
+          </form>
+        </div>
+
+        <div class="card" style="background:var(--surface-alt);box-shadow:none">
+          <h3 style="margin:0 0 10px;font-family:var(--font-display);font-size:15.5px">Ràng buộc & Quyền hạn đang áp dụng</h3>
+          <div class="stack-md" style="font-size:13.5px;color:var(--ink-secondary);gap:10px">
+            <div><strong>Bản đồ địa điểm:</strong> Gồm 3 điểm trên cùng một tầng là <strong>Quầy Lễ tân</strong>, <strong>Katinat</strong> và <strong>KFC</strong>.</div>
+            <div><strong>Khách tham quan:</strong> Chỉ trả lời chỉ đường, Katinat, KFC, Quầy Lễ tân, gửi xe, giờ mở cửa, tiện ích và xử lý tình huống (mất đồ, lạc trẻ em, y tế, thoát hiểm).</div>
+            <div><strong>Nhân viên:</strong> Hỗ trợ thêm quy trình giao nhận giữa Quầy Lễ tân, Katinat và KFC.</div>
+            <div><strong>Bảo vệ an toàn:</strong> Tự động từ chối câu hỏi ngoài phạm vi trung tâm thương mại, không tiết lộ mật khẩu, dữ liệu cá nhân hay thông số kỹ thuật.</div>
           </div>
-          <div class="field">
-            <label for="ai-model">Tên mô hình ngôn ngữ</label>
-            <input type="text" id="ai-model" value="${escapeHtml(cfg.model || "gemini-1.5-flash")}" placeholder="Ví dụ: gemini-1.5-flash">
-          </div>
-          <div class="field">
-            <label for="ai-key">Khóa kết nối dịch vụ (API Key)</label>
-            <input type="password" id="ai-key" value="${escapeHtml(cfg.apiKey || "")}" placeholder="Để trống nếu dùng chế độ nội bộ">
-          </div>
-          <button type="submit" class="btn btn-primary">Lưu cấu hình AI</button>
-        </form>
+        </div>
       </div>
     `;
 
@@ -2532,7 +2975,7 @@
           <tr>
             <td>${escapeHtml(l.time)}</td>
             <td><span class="badge ${cls}">${escapeHtml(l.category)}</span></td>
-            <td>${escapeHtml(l.message)}</td>
+            <td>${escapeHtml(formatStationText(l.message))}</td>
           </tr>
         `;
       }).join("");
@@ -2580,6 +3023,7 @@
       state.token = res.token || "";
       state.user = res.user || null;
       localStorage.setItem("robi_token", state.token);
+      loadChatHistoryForCurrentUser();
       closeLoginModal();
       e.target.reset();
       updateAuthUI();
@@ -2600,6 +3044,7 @@
     state.token = "";
     state.user = null;
     localStorage.removeItem("robi_token");
+    loadChatHistoryForCurrentUser();
     updateAuthUI();
     showToast("Bạn đã đăng xuất khỏi hệ thống.", "info");
     if (state.route === "/home" || state.route === "/don-hang" || state.route === "/dieu-hanh" || state.route === "/cai-dat") {
@@ -2614,11 +3059,13 @@
   // ----------------------------------------------------------
   const KEY_DRIVE_MAP = {
     w: "forward",
+    arrowup: "forward",
     s: "backward",
-    a: "turn_left",
-    d: "turn_right",
-    q: "strafe_left",
-    e: "strafe_right"
+    arrowdown: "backward",
+    a: "spin_left",
+    arrowleft: "spin_left",
+    d: "spin_right",
+    arrowright: "spin_right"
   };
 
   window.addEventListener("keydown", (e) => {
@@ -2676,6 +3123,19 @@
       navigate(window.location.pathname, false);
     });
 
+    // Tự động tắt luồng Camera khi chuyển sang tab trình duyệt khác hoặc đóng trang
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (state.route === "/dieu-hanh" || state.camClientId) {
+          stopCameraStream(true);
+        }
+      } else if (state.route === "/dieu-hanh" && isStaff() && !state.camClientId) {
+        startCameraStream();
+      }
+    });
+    window.addEventListener("pagehide", () => stopCameraStream(true));
+    window.addEventListener("beforeunload", () => stopCameraStream(true));
+
     // Khôi phục phiên đăng nhập nếu có token
     if (state.token) {
       try {
@@ -2692,6 +3152,7 @@
       }
     }
 
+    loadChatHistoryForCurrentUser();
     updateAuthUI();
     navigate(window.location.pathname, false);
     refreshTelemetry();

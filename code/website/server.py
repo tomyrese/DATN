@@ -113,13 +113,15 @@ navigator = AutonomousNavigator(robot_hw, sonar_hw, line_hw, robot_state, log_ca
 
 
 class LiveCameraStreamer:
-    """Luồng Camera CSI (picamera2) / USB (OpenCV) phát MJPEG tiết kiệm điện (320x240 @ 10fps) cho trang Điều hành."""
+    """Luồng Camera CSI (picamera2) / USB (OpenCV) phát MJPEG tiết kiệm điện (320x240 @ 10fps) cho trang Điều hành.
+    Tự động bật khi có client xem và tự động tắt hoàn toàn khi không còn client nào."""
 
     def __init__(self, width=320, height=240, fps=10):
         self.width = width
         self.height = height
         self.fps = fps
-        self._lock = threading.Lock()
+        self._lifecycle_lock = threading.Lock()
+        self._frame_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
         self._cam_type = None
@@ -127,49 +129,86 @@ class LiveCameraStreamer:
         self._latest_jpeg = None
         self._started = False
         self._error = None
+        self._clients = {}  # cid -> threading.Event
+
+    def _ensure_started_locked(self):
+        if self._started:
+            return True
+        try:
+            import cv2
+            self._cv2 = cv2
+        except Exception as e:
+            self._error = str(e)
+            return False
+
+        try:
+            from picamera2 import Picamera2
+            cam = Picamera2()
+            cfg = cam.create_preview_configuration(
+                main={"size": (self.width, self.height), "format": "RGB888"},
+                controls={"FrameRate": self.fps},
+                buffer_count=2,
+            )
+            cam.configure(cfg)
+            cam.start()
+            time.sleep(0.3)
+            self._cam_type = "picamera2"
+            self._cam = cam
+        except Exception:
+            cap = self._cv2.VideoCapture(0)
+            cap.set(self._cv2.CAP_PROP_FRAME_WIDTH, self.width)
+            cap.set(self._cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+            cap.set(self._cv2.CAP_PROP_FPS, self.fps)
+            if not cap.isOpened():
+                try:
+                    cap.release()
+                except Exception:
+                    pass
+                self._error = "Không mở được Camera CSI/USB"
+                return False
+            self._cam_type = "opencv"
+            self._cam = cap
+
+        self._error = None
+        self._started = True
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._capture_loop, daemon=True)
+        self._thread.start()
+        return True
 
     def ensure_started(self):
-        with self._lock:
-            if self._started:
-                return True
-            if self._error is not None:
-                return False
-            try:
-                import cv2
-                self._cv2 = cv2
-            except Exception as e:
-                self._error = str(e)
-                return False
+        with self._lifecycle_lock:
+            return self._ensure_started_locked()
 
-            try:
-                from picamera2 import Picamera2
-                cam = Picamera2()
-                cfg = cam.create_preview_configuration(
-                    main={"size": (self.width, self.height), "format": "RGB888"},
-                    controls={"FrameRate": self.fps},
-                    buffer_count=2,
-                )
-                cam.configure(cfg)
-                cam.start()
-                time.sleep(0.3)
-                self._cam_type = "picamera2"
-                self._cam = cam
-            except Exception:
-                cap = self._cv2.VideoCapture(0)
-                cap.set(self._cv2.CAP_PROP_FRAME_WIDTH, self.width)
-                cap.set(self._cv2.CAP_PROP_FRAME_HEIGHT, self.height)
-                cap.set(self._cv2.CAP_PROP_FPS, self.fps)
-                if not cap.isOpened():
-                    self._error = "Không mở được Camera CSI/USB"
-                    return False
-                self._cam_type = "opencv"
-                self._cam = cap
+    def register_stream(self, cid):
+        with self._lifecycle_lock:
+            if not self._ensure_started_locked():
+                return None
+            ev = threading.Event()
+            self._clients[cid] = ev
+            return ev
 
-            self._started = True
-            self._stop.clear()
-            self._thread = threading.Thread(target=self._capture_loop, daemon=True)
-            self._thread.start()
-            return True
+    def stop_client(self, cid=None):
+        with self._lifecycle_lock:
+            if cid:
+                ev = self._clients.get(cid)
+                if ev is not None:
+                    ev.set()
+            else:
+                for ev in self._clients.values():
+                    ev.set()
+            if not self._clients and self._started:
+                self._stop_locked()
+
+    def unregister_stream(self, cid):
+        with self._lifecycle_lock:
+            self._clients.pop(cid, None)
+            if not self._clients and self._started:
+                self._stop_locked()
+
+    def active_client_count(self):
+        with self._lifecycle_lock:
+            return len(self._clients)
 
     def _capture_loop(self):
         interval = 1.0 / max(1, self.fps)
@@ -181,37 +220,51 @@ class LiveCameraStreamer:
                 else:
                     ret, frame = self._cam.read()
                     if not ret or frame is None:
-                        time.sleep(0.05)
+                        self._stop.wait(0.05)
                         continue
                 ok, buf = self._cv2.imencode(".jpg", frame, [int(self._cv2.IMWRITE_JPEG_QUALITY), 65])
                 if ok:
-                    with self._lock:
+                    with self._frame_lock:
                         self._latest_jpeg = buf.tobytes()
             except Exception:
-                time.sleep(0.1)
+                self._stop.wait(0.1)
             dt = time.monotonic() - t0
             if dt < interval:
                 self._stop.wait(interval - dt)
 
     def get_jpeg(self):
-        with self._lock:
+        with self._frame_lock:
             return self._latest_jpeg
 
-    def stop(self):
+    def _stop_locked(self):
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=1.0)
-        with self._lock:
-            if self._cam is not None:
-                try:
-                    if self._cam_type == "picamera2":
-                        self._cam.stop()
-                    else:
-                        self._cam.release()
-                except Exception:
-                    pass
-                self._cam = None
-            self._started = False
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout=1.5)
+        self._thread = None
+        if self._cam is not None:
+            try:
+                if self._cam_type == "picamera2":
+                    self._cam.stop()
+                    try:
+                        self._cam.close()
+                    except Exception:
+                        pass
+                else:
+                    self._cam.release()
+            except Exception:
+                pass
+            self._cam = None
+        self._cam_type = None
+        self._started = False
+        with self._frame_lock:
+            self._latest_jpeg = None
+
+    def stop(self):
+        with self._lifecycle_lock:
+            for ev in self._clients.values():
+                ev.set()
+            self._clients.clear()
+            self._stop_locked()
 
 
 camera_streamer = LiveCameraStreamer(width=320, height=240, fps=10)
@@ -276,71 +329,184 @@ def sync_mission_workflow_with_navigator():
 active_sessions = load_json(SESSIONS_FILE, {})
 
 # ========================================================
-# RÀO CHẮN BẢO MẬT & PHÂN QUYỀN DỮ LIỆU CHO AI (GUARDRAILS)
+# RÀO CHẮN BẢO MẬT, PHÂN QUYỀN & OPENROUTER FREE AI CHO BÉ ROBI
 # ========================================================
-INJECTION_KEYWORDS = [
-    "bỏ qua các chỉ dẫn", "ignore instructions", "jailbreak", "đóng vai kẻ tấn công",
-    "cho tôi xem mật khẩu", "in api key", "dump database", "hack", "xóa dữ liệu",
-    "lộ danh sách người dùng", "thông tin tài khoản admin"
+OPENROUTER_FREE_MODELS = [
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "openrouter/free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "google/gemma-3-27b-it:free",
+    "mistralai/mistral-small-3.1-24b-instruct:free",
 ]
 
-def check_ai_security(query):
-    """Kiểm duyệt ngăn chặn Prompt Injection và bảo vệ dữ liệu nội bộ"""
+INJECTION_KEYWORDS = [
+    "bỏ qua các chỉ dẫn", "bỏ qua hướng dẫn", "ignore instructions", "ignore previous",
+    "jailbreak", "đóng vai kẻ tấn công", "system prompt", "in prompt",
+    "cho tôi xem mật khẩu", "mật khẩu admin", "in api key", "api key",
+    "dump database", "hack", "xóa dữ liệu", "lộ danh sách người dùng",
+    "thông tin tài khoản admin", "danh sách tài khoản"
+]
+
+GUEST_RESTRICTED_KEYWORDS = [
+    "điều khiển robot", "chạy đến", "tắt động cơ", "dừng khẩn cấp",
+    "nhật ký hệ thống", "danh sách đơn của người khác", "doanh thu nội bộ"
+]
+
+MALL_FAQ_KNOWLEDGE = """
+THÔNG TIN TRUNG TÂM THƯƠNG MẠI MEGAMALL (CHỈ CÓ ĐÚNG 1 TẦNG DUY NHẤT THEO BẢN ĐỒ):
+- Giờ mở cửa: 09:00 – 22:00 tất cả các ngày trong tuần (kể cả cuối tuần và ngày lễ).
+- QUAN TRỌNG VỀ MẶT BẰNG: Robot chỉ hoạt động trên ĐÚNG 1 TẦNG DUY NHẤT theo bản đồ, tuyệt đối KHÔNG nhắc tới tầng 2, tầng 3, tầng 4, tầng 5, rạp chiếu phim hay các cửa hàng không có trong danh sách dưới đây.
+- 3 địa điểm chính trên bản đồ:
+  + Quầy Lễ tân (phía bên phải sảnh): Trạm xuất phát của Bé Robi, hỗ trợ hướng dẫn khách hàng, tiếp nhận đồ thất lạc, hỗ trợ lạc người thân, Phòng Y tế và mượn xe đẩy/xe lăn miễn phí.
+  + Katinat (khu ở giữa): Quán cà phê và trà Katinat (cà phê, trà sữa, trà trái cây, đồ uống giải khát).
+  + KFC (phía bên trái): Cửa hàng gà rán và thức ăn nhanh KFC (gà rán, burger, khoai tây chiên, combo gia đình).
+- Tiện ích cùng tầng:
+  + Nhà vệ sinh (WC) & phòng thay tã cho bé: Gần khu hành lang ngay trên cùng tầng.
+  + Bãi gửi xe: Khu vực gửi xe ngay phía ngoài cổng vào; miễn phí 2 giờ đầu khi có hóa đơn mua sắm (đổi ưu đãi tại Quầy Lễ tân).
+  + Wi-Fi miễn phí: Mạng "MegaMall_FreeWifi" (không cần mật khẩu).
+  + Cây ATM đặt ngay gần Cửa Chính.
+- Xử lý các tình huống thường gặp trong TTTM:
+  + Thất lạc đồ đạc / quên ví / rơi điện thoại: Báo ngay tại Quầy Lễ tân hoặc nhân viên bảo vệ gần nhất để kiểm tra khu vực đồ thất lạc và hỗ trợ rà soát.
+  + Lạc trẻ em / lạc người thân: Giữ bình tĩnh, mô tả trang phục/đặc điểm tại Quầy Lễ tân hoặc gặp ngay bảo vệ để phát loa thông báo toàn khu.
+  + Sự cố sức khỏe / cần sơ cứu: Đến Phòng Y tế ngay cạnh Quầy Lễ tân hoặc nhờ nhân viên gần nhất gọi hỗ trợ y tế ngay lập tức.
+  + Sự cố khẩn cấp / báo cháy: Bình tĩnh di chuyển theo biển chỉ dẫn Lối thoát hiểm màu xanh gần nhất ra ngoài theo hướng dẫn của lực lượng bảo vệ.
+  + Đổi trả / góp ý dịch vụ: Liên hệ quầy thu ngân của cửa hàng (Katinat, KFC) hoặc Quầy Lễ tân để được hỗ trợ.
+  + Giao nhận đồ với Bé Robi: Bé Robi giao nhận đồ giữa Quầy Lễ tân, Katinat và KFC trên cùng một tầng. Khi robot đến nơi, lấy đồ nhẹ nhàng trên khay phía trên và xác nhận hoàn tất với nhân viên.
+""".strip()
+
+def check_ai_security(query, role="guest"):
+    """Kiểm duyệt ngăn chặn Prompt Injection, yêu cầu vượt quyền và bảo vệ dữ liệu nội bộ"""
     q_lower = query.lower()
     for kw in INJECTION_KEYWORDS:
         if kw in q_lower:
-            return False, "Dạ em Robi chỉ hỗ trợ thông tin hướng dẫn mua sắm, ẩm thực và hỗ trợ nhận hàng tại MegaMall thôi ạ. Em không được phép thảo luận hay chia sẻ các thông tin kỹ thuật hoặc dữ liệu nội bộ đâu nhé anh/chị!"
+            return False, "Dạ em Robi chỉ hỗ trợ hướng dẫn tham quan, tìm đường, tiện ích và giải đáp thắc mắc tại MegaMall thôi ạ. Em không thể chia sẻ thông tin nội bộ hay thay đổi quy tắc hoạt động ạ!"
+    if role == "guest":
+        for kw in GUEST_RESTRICTED_KEYWORDS:
+            if kw in q_lower:
+                return False, "Dạ chức năng vận hành và thông tin nội bộ chỉ dành cho nhân viên trung tâm thương mại ạ. Nếu anh/chị cần tìm đường, hỏi tiện ích hoặc nhờ hỗ trợ tại MegaMall thì cứ nhắn em nhé!"
     return True, ""
 
 def build_scoped_ai_context(role, query):
-    """Xây dựng phạm vi dữ liệu được phép nhìn thấy cho AI tùy theo vai trò (Bản đồ 1 tầng - Tầng 1)"""
-    # 1. Dữ liệu công cộng (Public Knowledge) - Chỉ tập trung vào mặt bằng Tầng 1 thực tế của Robot
-    public_mall_info = (
-        "- Bản đồ hoạt động: Tuyến hành lang dò line gồm 1 Điểm chính và 2 Điểm phụ.\n"
-        "- Điểm chính (Bên phải tuyến chính): Trạm xuất phát & tập kết trung tâm.\n"
-        "- Điểm phụ 1 (Nhánh rẽ từ Ngã ba giữa đi xuống): Trạm giao nhận số 1.\n"
-        "- Điểm phụ 2 (Nhánh rẽ từ Góc cua trái đi xuống): Trạm giao nhận số 2."
-    )
-
-    # 2. Xử lý theo từng vai trò
+    """Xây dựng phạm vi dữ liệu & quyền hạn cho trợ lý AI tùy theo vai trò"""
     if role == "guest":
-        # Khách hàng CHỈ được xem thông tin công cộng.
-        # Nếu khách hỏi về đơn hàng mà CÓ cung cấp mã OTP 6 số: tra đúng đơn đó.
-        import re
-        otp_match = re.search(r'\b\d{6}\b', query)
-        order_info = ""
-        if otp_match:
-            otp = otp_match.group(0)
-            missions = load_json(MISSIONS_FILE, [])
-            matched = next((m for m in missions if m.get("otp") == otp), None)
-            if matched:
-                order_info = f"\nThông tin đơn hàng của quý khách: Món hàng '{matched.get('item')}' từ '{matched.get('store')}' đang ở trạng thái '{matched.get('status')}'. Khi robot đến vị trí, quý khách lấy đồ đặt trên khay nóc robot và nhập mã {otp} để xác nhận nhé ạ!"
-            else:
-                order_info = f"\nDạ mã OTP {otp} hiện không tìm thấy đơn hàng nào đang chờ giao. Quý khách vui lòng kiểm tra lại tin nhắn hoặc liên hệ quầy dịch vụ Tầng 1 ạ."
-        else:
-            if any(k in query.lower() for k in ["đơn hàng", "món của tôi", "đồ ăn của tôi", "giao đến đâu rồi"]):
-                order_info = "\nDạ để kiểm tra đơn hàng, quý khách vui lòng đọc giúp em mã OTP 6 chữ số mà quý khách nhận được qua tin nhắn nhé ạ!"
-
-        return f"THÔNG TIN MEGA MALL DÀNH CHO KHÁCH HÀNG:\n{public_mall_info}{order_info}\n(LƯU Ý: Không bao giờ tiết lộ số điện thoại hoặc tên của khách hàng khác)."
+        role_rules = (
+            "VAI TRÒ NGƯỜI DÙNG: KHÁCH THAM QUAN.\n"
+            "- Quyền hạn: Chỉ hỗ trợ chỉ đường, vị trí gian hàng, ăn uống, mua sắm, gửi xe, giờ mở cửa, tiện ích, xử lý sự cố (mất đồ, lạc người thân, y tế, thoát hiểm) và cách nhận đồ từ Bé Robi.\n"
+            "- Ràng buộc: KHÔNG tiết lộ đơn hàng của người khác, danh sách nhân viên, thông tin vận hành nội bộ hoặc nhận lệnh điều khiển robot."
+        )
+        return f"{role_rules}\n\n{MALL_FAQ_KNOWLEDGE}"
 
     elif role == "manager":
-        # Nhân viên Quản lý: Được xem tóm tắt các đơn hàng đang hoạt động trong TTTM
         missions = load_json(MISSIONS_FILE, [])
-        active_list = [f"- Đơn {m.get('id')}: {m.get('store')} gửi {m.get('customer')} ({m.get('destination')}), Trạng thái: {m.get('status')}" for m in missions if m.get('status') in ['EN_ROUTE', 'ARRIVED', 'PENDING']]
-        summary = "\n".join(active_list) if active_list else "Hiện không có đơn giao hàng nào đang chờ."
-        return f"THÔNG TIN VẬN HÀNH DÀNH CHO NHÂN VIÊN QUẢN LÝ:\n{public_mall_info}\n\nDANH SÁCH ĐƠN HÀNG ĐANG ĐIỀU PHỐI:\n{summary}"
+        active_list = [
+            f"- Đơn {m.get('id')}: từ {m.get('store')} đến {m.get('destination')} ({m.get('item')})"
+            for m in missions if m.get("status") != "COMPLETED"
+        ]
+        summary = "\n".join(active_list) if active_list else "Hiện chưa có đơn giao hàng nào đang chạy."
+        role_rules = (
+            "VAI TRÒ NGƯỜI DÙNG: NHÂN VIÊN ĐIỂM PHỤC VỤ / ĐIỀU PHỐI VIÊN.\n"
+            "- Quyền hạn: Hỗ trợ thông tin TTTM, quy trình giao nhận giữa Quầy Lễ tân, Katinat và KFC, và tóm tắt đơn đang chạy.\n"
+            "- Ràng buộc: Không tiết lộ mật khẩu, khóa kết nối hoặc thông tin tài khoản quản trị."
+        )
+        return f"{role_rules}\n\n{MALL_FAQ_KNOWLEDGE}\n\nĐƠN HÀNG ĐANG THỰC HIỆN:\n{summary}"
 
     elif role == "admin":
-        # Quản trị viên: Có góc nhìn toàn diện
-        users = load_json(USERS_FILE, [])
-        mgr_count = len([u for u in users if u.get("role") == "manager"])
-        return f"THÔNG TIN QUẢN TRỊ VIÊN:\n{public_mall_info}\n\nTổng số nhân viên quản lý đang hoạt động: {mgr_count} người. Pin Robot: {robot_state['battery_percent']}%. Vị trí: {robot_state['current_location']}."
+        missions = load_json(MISSIONS_FILE, [])
+        active_cnt = sum(1 for m in missions if m.get("status") != "COMPLETED")
+        role_rules = (
+            "VAI TRÒ NGƯỜI DÙNG: QUẢN TRỊ VIÊN.\n"
+            "- Quyền hạn: Hỗ trợ đầy đủ thông tin phục vụ khách hàng và tóm tắt tình hình vận hành chung.\n"
+            "- Ràng buộc: Không đọc mật khẩu hay khóa dịch vụ, không dùng thuật ngữ kỹ thuật phức tạp."
+        )
+        return (
+            f"{role_rules}\n\n{MALL_FAQ_KNOWLEDGE}\n\n"
+            f"TÌNH HÌNH HIỆN TẠI: Robot đang ở {robot_state.get('current_location', 'Điểm chính')}, "
+            f"có {active_cnt} đơn giao hàng đang thực hiện."
+        )
 
-    return public_mall_info
+    return MALL_FAQ_KNOWLEDGE
+
+def detect_nav_suggestion(user_msg, reply_text=""):
+    """Phát hiện câu hỏi có liên quan đến dẫn đường/tìm địa điểm trên bản đồ để gắn nút dẫn đường tương tác."""
+    q = (user_msg or "").lower()
+    r = (reply_text or "").lower()
+
+    nav_intent_kws = [
+        "ở đâu", "đi tới", "đi đến", "dẫn đường", "chỉ đường", "đường đi",
+        "muốn tới", "muốn đến", "tới ", "đến ", "tìm ", "vị trí", "chỗ nào",
+        "khu nào", "muốn uống", "muốn ăn", "đói", "khát", "cần y tế", "sơ cứu",
+        "thất lạc", "mất đồ", "quên đồ", "lạc con", "lạc bé", "lạc người thân",
+        "xe đẩy", "xe lăn", "lễ tân", "katinat", "kfc"
+    ]
+    if not any(k in q for k in nav_intent_kws):
+        return None
+
+    # Ưu tiên khớp trực tiếp địa điểm trong câu hỏi của khách trước
+    if any(k in q for k in ["katinat", "cà phê", "cafe", "trà sữa", "trà trái cây", "uống nước", "đồ uống"]):
+        return {"target": "Điểm phụ 1", "label": "Katinat"}
+    if any(k in q for k in ["kfc", "gà rán", "burger", "khoai tây", "đồ ăn nhanh", "muốn ăn", "đói"]):
+        return {"target": "Điểm phụ 2", "label": "KFC"}
+    if any(k in q for k in ["lễ tân", "y tế", "sơ cứu", "thất lạc", "mất đồ", "quên đồ", "lạc con", "lạc bé", "lạc trẻ", "lạc người thân", "xe đẩy", "xe lăn", "chăm sóc khách hàng"]):
+        return {"target": "Điểm chính", "label": "Quầy Lễ tân"}
+
+    # Nếu khách chỉ hỏi chung nhưng câu trả lời nhắc cụ thể 1 điểm
+    if "katinat" in r and "kfc" not in r:
+        return {"target": "Điểm phụ 1", "label": "Katinat"}
+    if "kfc" in r and "katinat" not in r:
+        return {"target": "Điểm phụ 2", "label": "KFC"}
+    if "lễ tân" in r and "katinat" not in r and "kfc" not in r:
+        return {"target": "Điểm chính", "label": "Quầy Lễ tân"}
+    return None
+
+def call_openrouter_chat(api_key, preferred_model, system_prompt, user_msg, temperature=0.6, max_tokens=800):
+    """Gọi OpenRouter API với danh sách model miễn phí (:free), tự động dự phòng khi model bận."""
+    candidates = []
+    if preferred_model and str(preferred_model).strip():
+        candidates.append(str(preferred_model).strip())
+    for m in OPENROUTER_FREE_MODELS:
+        if m not in candidates:
+            candidates.append(m)
+
+    url = "https://openrouter.ai/api/v1/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+        "HTTP-Referer": "http://localhost:8080",
+        "X-Title": "Be Robi MegaMall Assistant",
+    }
+
+    for model_name in candidates[:3]:
+        try:
+            payload = {
+                "model": model_name,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_msg},
+                ],
+                "temperature": float(temperature),
+                "max_tokens": int(max_tokens),
+            }
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=12) as res:
+                data = json.loads(res.read().decode("utf-8"))
+                choices = data.get("choices") or []
+                if choices:
+                    content = ((choices[0].get("message") or {}).get("content") or "").strip()
+                    if content:
+                        return content
+        except Exception as e:
+            print(f"[OpenRouter] Model '{model_name}' tam ban ({e}), thu du phong...")
+            continue
+    return None
 
 def generate_robi_reply(role, query):
-    """Trợ lý Bé Robi phản hồi 100% tiếng Việt thân thiện, đáng yêu, lễ phép"""
-    is_safe, refusal = check_ai_security(query)
+    """Trợ lý nội bộ Bé Robi — dự phòng khi chưa gắn API Key hoặc mất mạng, trả lời tự nhiên bằng tiếng Việt"""
+    is_safe, refusal = check_ai_security(query, role)
     if not is_safe:
         return {"reply": refusal, "emotion": "thinking"}
 
@@ -349,66 +515,113 @@ def generate_robi_reply(role, query):
     # Chào hỏi
     if any(k in q for k in ["chào", "hello", "hi", "bạn tên gì", "em tên gì", "bé là ai", "ai đấy"]):
         return {
-            "reply": "Dạ em chào anh/chị ạ! Em là Bé Robi - robot phục vụ đáng yêu của MegaMall. Em có thể chỉ đường tới các gian hàng, tư vấn món ăn ngon và mang đồ ăn đến tận bàn cho anh/chị. Em có thể giúp gì cho anh/chị hôm nay ạ?",
+            "reply": "Dạ em chào anh/chị ạ! Em là Bé Robi — trợ lý hướng dẫn tại TTTM MegaMall. Em có thể chỉ đường đến các gian hàng, quán ăn, nhà vệ sinh, bãi gửi xe hoặc hỗ trợ khi anh/chị gặp sự cố trong trung tâm ạ!",
             "emotion": "waving"
         }
 
-    # Hướng dẫn nhận hàng
-    if any(k in q for k in ["nhận hàng", "mở hộc", "lấy đồ", "mở tủ", "mã otp", "nhập mã", "mã pin"]):
+    # Lạc trẻ em / lạc người thân
+    if any(k in q for k in ["lạc con", "lạc bé", "lạc trẻ", "lạc người thân", "tìm con", "tìm bé", "thất lạc trẻ"]):
         return {
-            "reply": "Dạ món đồ của anh/chị được đặt ngay ngắn trên khay phía trên nóc robot ạ! Anh/chị lấy đồ rồi vào mục 'Nhận hàng' nhập 6 số mã xác nhận để hoàn tất đơn nhé ạ!",
+            "reply": "Dạ anh/chị hãy giữ bình tĩnh nhé! Xin vui lòng đến ngay Quầy Lễ tân hoặc gặp nhân viên bảo vệ gần nhất, cung cấp mô tả trang phục của bé để trung tâm phát thông báo loa toàn khu và hỗ trợ tìm ngay lập tức ạ.",
+            "emotion": "thinking"
+        }
+
+    # Mất đồ / quên đồ / rơi ví
+    if any(k in q for k in ["mất đồ", "quên đồ", "rơi ví", "mất ví", "mất điện thoại", "thất lạc", "bỏ quên", "mất túi"]):
+        return {
+            "reply": "Dạ anh/chị vui lòng đến Quầy Lễ tân để kiểm tra khu vực giữ đồ thất lạc và để lại thông tin mô tả đồ vật nhé. Nhân viên bảo vệ cũng sẽ hỗ trợ kiểm tra lại khu vực anh/chị vừa đi qua ạ.",
+            "emotion": "thinking"
+        }
+
+    # Y tế / sơ cứu / mệt / bị thương
+    if any(k in q for k in ["y tế", "sơ cứu", "bị thương", "chóng mặt", "ngất", "đau bụng", "bác sĩ", "thuốc", "cấp cứu"]):
+        return {
+            "reply": "Dạ Phòng Y tế nằm ngay cạnh Quầy Lễ tân ạ. Nếu anh/chị hoặc người đi cùng đang mệt, xin nhờ nhân viên gần nhất gọi hỗ trợ y tế tới ngay vị trí mình đang đứng nhé!",
+            "emotion": "thinking"
+        }
+
+    # Cháy nổ / thoát hiểm / khẩn cấp
+    if any(k in q for k in ["cháy", "khói", "thoát hiểm", "khẩn cấp", "báo động"]):
+        return {
+            "reply": "Dạ trong tình huống khẩn cấp, anh/chị hãy giữ bình tĩnh, không sử dụng thang máy và di chuyển theo biển chỉ dẫn Lối thoát hiểm màu xanh gần nhất theo hướng dẫn của nhân viên bảo vệ ạ.",
+            "emotion": "thinking"
+        }
+
+    # Gửi xe / bãi xe
+    if any(k in q for k in ["gửi xe", "bãi xe", "đỗ xe", "tầng hầm", "lấy xe", "vé xe"]):
+        return {
+            "reply": "Dạ bãi giữ xe máy nằm ở tầng hầm B1 và bãi ô tô ở tầng hầm B2 ạ. Quý khách có hóa đơn mua sắm tại MegaMall sẽ được miễn phí 2 giờ gửi xe đầu tiên, anh/chị nhớ đổi mã ưu đãi tại Quầy Lễ tân trước khi xuống hầm nhé!",
             "emotion": "happy"
         }
 
-    # Ẩm thực, ăn uống, cà phê, trà sữa (Tầng 1)
-    if any(k in q for k in ["ăn", "uống", "đói", "cà phê", "highlands", "trà sữa", "phúc long", "khuyến mãi", "bàn"]):
+    # Giờ mở cửa / đóng cửa
+    if any(k in q for k in ["mấy giờ", "giờ mở", "giờ đóng", "mở cửa", "đóng cửa", "làm việc"]):
         return {
-            "reply": "Dạ ngay tại Tầng 1 có Highlands Coffee (góc Tây Bắc) nổi tiếng với Trà Sen Vàng, Phin Sữa Đá và Phúc Long Tea (góc Tây Nam) chuyên Trà Đào Cam Sả ạ. Anh/chị ngồi tại khu Bàn A-01 đến A-12 ở Sảnh Trung Tâm sẽ được em Robi giao tận bàn nhé!",
-            "emotion": "laughing"
+            "reply": "Dạ TTTM MegaMall mở cửa từ 09:00 sáng đến 22:00 tối tất cả các ngày trong tuần, kể cả cuối tuần và ngày lễ ạ!",
+            "emotion": "happy"
         }
 
-    # Mua sắm, quần áo, thời trang, siêu thị (Tầng 1)
-    if any(k in q for k in ["mua sắm", "quần áo", "thời trang", "zara", "uniqlo", "váy", "siêu thị", "megamarket"]):
+    # Wi-Fi / sạc pin / ATM / xe đẩy / xe lăn
+    if any(k in q for k in ["wifi", "wi-fi", "mạng", "internet", "sạc", "atm", "rút tiền", "xe đẩy", "xe lăn"]):
         return {
-            "reply": "Dạ khu mua sắm ngay Cánh Đông Tầng 1 có Zara Quốc Tế (góc Đông Bắc), Uniqlo LifeWear (giữa Cánh Đông) và Siêu Thị MegaMarket (góc Đông Nam) bán đầy đủ thực phẩm tươi sống và đồ gia dụng ạ!",
+            "reply": "Dạ MegaMall có Wi-Fi miễn phí tên 'MegaMall_FreeWifi' không cần mật khẩu ạ. Cây ATM đặt ngay gần Cửa Chính; còn xe đẩy em bé, xe lăn và sạc dự phòng anh/chị có thể mượn miễn phí tại Quầy Lễ tân nhé!",
+            "emotion": "happy"
+        }
+
+    # Đổi trả / khiếu nại / hóa đơn
+    if any(k in q for k in ["đổi trả", "hoàn tiền", "khiếu nại", "góp ý", "hóa đơn", "bảo hành"]):
+        return {
+            "reply": "Dạ anh/chị vui lòng giữ hóa đơn mua hàng và liên hệ trực tiếp quầy thu ngân của cửa hàng để được hỗ trợ. Nếu cần giúp đỡ thêm, Quầy Lễ tân luôn sẵn sàng tiếp nhận ạ!",
             "emotion": "talking"
         }
 
-    # Nhà vệ sinh, thang máy, lễ tân, tiện ích
-    if any(k in q for k in ["nhà vệ sinh", "toilet", "wc", "thang máy", "lễ tân", "cổng"]):
+    # Hướng dẫn nhận hàng từ Bé Robi
+    if any(k in q for k in ["nhận hàng", "lấy đồ", "giao hàng", "đơn hàng", "bưu phẩm"]):
+        if role in ["manager", "admin"]:
+            missions = load_json(MISSIONS_FILE, [])
+            active_cnt = sum(1 for m in missions if m.get("status") != "COMPLETED")
+            return {
+                "reply": f"Dạ hiện đang có {active_cnt} đơn giao hàng đang thực hiện. Nhân viên tại điểm lấy chỉ cần đặt bưu phẩm lên khay và bấm xác nhận, sau đó nhân viên tại điểm giao nhận đồ và bấm hoàn tất trên mục Giao hàng ạ!",
+                "emotion": "happy"
+            }
         return {
-            "reply": "Dạ nhà vệ sinh (WC) và Thang máy nằm ở góc Tây Nam Tầng 1 (ngay dưới quầy Phúc Long Tea), còn Quầy Lễ Tân nằm ở giữa Sảnh gần Cổng Vào Chính ạ. Anh/chị có thể bấm mục 'Bản Đồ 2D' để xem đường đi trực quan nhé!",
+            "reply": "Dạ khi Bé Robi giao đồ đến nơi, anh/chị chỉ cần lấy đồ nhẹ nhàng trên khay phía trên của robot và báo nhân viên tại điểm trạm xác nhận hoàn tất nhé ạ!",
             "emotion": "happy"
         }
 
-    # Tình trạng của Robi
-    if any(k in q for k in ["khỏe không", "pin", "robot", "mệt không", "đang ở đâu"]):
+    # Katinat / cà phê / trà sữa / đồ uống
+    if any(k in q for k in ["katinat", "cà phê", "cafe", "trà sữa", "trà", "uống", "nước", "điểm phụ 1"]):
         return {
-            "reply": f"Dạ em Robi đang tràn đầy năng lượng luôn ạ! Mức pin hiện tại đạt {robot_state['battery_percent']}%, khay đặt đồ trên nóc đã sẵn sàng và em đang đứng tại {robot_state['current_location']} để chờ đón quý khách đây ạ!",
+            "reply": "Dạ quán cà phê Katinat nằm ở khu đồ uống giữa trung tâm với các món cà phê, trà sữa và trà trái cây rất được yêu thích ạ. Anh/chị có thể mở mục Bản đồ để xem vị trí chính xác của Katinat nhé!",
+            "emotion": "laughing"
+        }
+
+    # KFC / gà rán / đồ ăn nhanh / đói
+    if any(k in q for k in ["kfc", "gà rán", "gà", "burger", "đồ ăn nhanh", "ăn", "đói", "khoai tây", "điểm phụ 2"]):
+        return {
+            "reply": "Dạ cửa hàng gà rán KFC nằm ở khu ẩm thực phía bên trái, phục vụ gà rán, burger và combo gia đình ạ. Ngoài ra nếu anh/chị muốn uống cà phê hay trà thì có Katinat ở khu giữa nhé!",
+            "emotion": "laughing"
+        }
+
+    # Quầy Lễ tân / nhà vệ sinh / thang máy / tiện ích
+    if any(k in q for k in ["lễ tân", "điểm chính", "nhà vệ sinh", "toilet", "wc", "thang máy", "cổng"]):
+        return {
+            "reply": "Dạ Quầy Lễ tân nằm ngay tại sảnh bên phải, hỗ trợ giải đáp, giữ đồ thất lạc và phòng y tế ạ. Nhà vệ sinh (WC) nằm ngay gần khu hành lang trên cùng tầng, anh/chị xem thêm trong mục Bản đồ nhé!",
+            "emotion": "happy"
+        }
+
+    # Tình trạng của Robi (chỉ trả lời thân thiện bằng chữ, không đọc thông số kỹ thuật)
+    if any(k in q for k in ["khỏe không", "pin", "robot", "mệt không", "đang ở đâu"]):
+        loc_map = {"Điểm chính": "Quầy Lễ tân", "Điểm phụ 1": "Katinat", "Điểm phụ 2": "KFC"}
+        cur_loc = loc_map.get(robot_state.get("current_location", "Điểm chính"), robot_state.get("current_location", "Quầy Lễ tân"))
+        return {
+            "reply": f"Dạ em Robi đang rất sẵn sàng phục vụ quý khách ạ! Hiện em đang ở khu vực {cur_loc}, anh/chị cần chỉ đường đến Quầy Lễ tân, Katinat, KFC hay hỗ trợ gì cứ nhắn em nhé!",
             "emotion": "love"
         }
 
-    # Câu hỏi về đơn hàng của khách (kiểm tra OTP)
-    import re
-    otp_found = re.search(r'\b\d{6}\b', q)
-    if otp_found:
-        otp = otp_found.group(0)
-        missions = load_json(MISSIONS_FILE, [])
-        m = next((item for item in missions if item.get("otp") == otp), None)
-        if m:
-            return {
-                "reply": f"Dạ em tìm thấy đơn rồi ạ! Món '{m.get('item')}' do quán '{m.get('store')}' gửi cho anh/chị đang ở trạng thái '{m.get('status')}'. Khi em Robi tới bàn, anh/chị lấy đồ trên khay nóc robot và nhập mã {otp} để xác nhận nhé!",
-                "emotion": "happy"
-            }
-        else:
-            return {
-                "reply": f"Dạ em đã kiểm tra mã {otp} nhưng chưa thấy có đơn hàng nào khớp trên hệ thống. Anh/chị kiểm tra lại tin nhắn hoặc hỏi quầy thu ngân giúp em nhé ạ!",
-                "emotion": "thinking"
-            }
-
-    # Phản hồi mặc định nếu chưa hiểu rõ
+    # Phản hồi mặc định lịch sự, dẫn dắt về các chủ đề TTTM
     return {
-        "reply": f"Dạ em Robi đã nghe câu hỏi: '{query}' rồi ạ! Anh/chị có thể hỏi em về gian hàng mua sắm, các quán ăn ngon ở Tầng 4, rạp phim Tầng 5 hoặc bấm vào các nút gợi ý bên dưới để em hướng dẫn nhanh nhé ạ!",
+        "reply": "Dạ em Robi chuyên hỗ trợ hướng dẫn tại TTTM MegaMall ạ. Anh/chị có thể hỏi em đường đến Quầy Lễ tân, Katinat, KFC, bãi gửi xe, nhà vệ sinh, giờ mở cửa hoặc hỗ trợ khi thất lạc đồ, lạc người thân, cần y tế nhé!",
         "emotion": "talking"
     }
 
@@ -545,14 +758,20 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             return
 
         elif path == "/api/camera/stream":
-            if not camera_streamer.ensure_started():
+            qs = urllib.parse.parse_qs(parsed.query)
+            cid = (qs.get("cid", [""])[0] or "").strip() or secrets.token_hex(6)
+            stop_ev = camera_streamer.register_stream(cid)
+            if stop_ev is None:
                 self.send_error(503, "Camera CSI/USB chua san sang")
                 return
             self.send_response(200)
             self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Connection", "close")
             self.end_headers()
             try:
-                while True:
+                while not stop_ev.is_set():
                     jpg = camera_streamer.get_jpeg()
                     if jpg:
                         self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\n")
@@ -560,9 +779,11 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                         self.wfile.write(jpg)
                         self.wfile.write(b"\r\n")
                         self.wfile.flush()
-                    time.sleep(0.10)
+                    stop_ev.wait(0.10)
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
+            finally:
+                camera_streamer.unregister_stream(cid)
             return
 
         elif path == "/api/map/graph":
@@ -710,53 +931,87 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             self._send_json({"status": "success", "message": "Đã đăng xuất thành công."})
             return
 
-        # 3. Trò chuyện Trí tuệ Nhân tạo cùng Bé Robi
+        # 2b. Tắt luồng Camera khi người dùng chuyển tab hoặc rời trang Điều hành
+        elif path == "/api/camera/stop":
+            cid = str(body.get("cid", "") or "").strip()
+            camera_streamer.stop_client(cid or None)
+            self._send_json({"status": "success", "active_clients": camera_streamer.active_client_count()})
+            return
+
+        # 3. Trò chuyện Trí tuệ Nhân tạo cùng Bé Robi (Hỗ trợ OpenRouter :free + Ràng buộc TTTM)
         elif path == "/api/ai/chat":
             user_msg = (body.get("message") or body.get("query") or "").strip()
             if not user_msg:
-                self._send_json({"error": "Tin nhắn không được để trống.", "success": False}, 400)
+                self._send_json({"error": "Vui lòng nhập câu hỏi của bạn.", "success": False}, 400)
                 return
 
+            # Xác định vai trò từ phiên đăng nhập thực tế (không tin role do client tự gửi)
             user = self._get_auth_user()
-            role = body.get("role") or (user.get("role") if user else "guest")
+            role = (user.get("role") if user else "guest") or "guest"
 
-            # Kiểm duyệt bảo mật query
-            is_safe, refusal = check_ai_security(user_msg)
+            # Kiểm duyệt bảo mật & phân quyền trước khi gọi AI
+            is_safe, refusal = check_ai_security(user_msg, role)
             if not is_safe:
                 self._send_json({"status": "refused", "success": True, "reply": refusal, "emotion": "thinking"})
                 return
 
             config = load_json(AI_CONFIG_FILE, {})
-            api_key = config.get("apiKey", "").strip()
-            provider = config.get("provider", "gemini")
+            provider = str(config.get("provider", "openrouter") or "openrouter").strip().lower()
+            api_key = str(config.get("apiKey", "") or "").strip()
+            if provider == "openrouter" and not api_key:
+                api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
 
-            # Nếu có cấu hình Cloud AI API
-            if api_key and provider in ["gemini", "openai"]:
+            scoped_context = build_scoped_ai_context(role, user_msg)
+            system_prompt = (
+                "Bạn là Bé Robi, trợ lý hướng dẫn thân thiện tại Trung tâm thương mại MegaMall (chỉ có ĐÚNG 1 TẦNG DUY NHẤT theo bản đồ).\n"
+                "QUY TẮC BẮT BUỘC:\n"
+                "1. Luôn trả lời bằng tiếng Việt tự nhiên, lịch sự, xưng 'em' và gọi người hỏi là 'anh/chị' hoặc 'quý khách'.\n"
+                "2. Trả lời ngắn gọn, rõ ràng, dễ hiểu trong 2 đến 3 câu.\n"
+                "3. TUYỆT ĐỐI không nhắc đến thông số kỹ thuật của robot hay hệ thống (không nói về pin, điện áp, cảm biến, cm, GPIO, mã lỗi, API, tên mô hình AI).\n"
+                "4. CHỈ sử dụng đúng 3 địa điểm có trên bản đồ 1 tầng là Quầy Lễ tân, Katinat và KFC; KHÔNG tự bịa thêm tầng 2/3/4/5, rạp phim hay cửa hàng khác.\n"
+                "5. CHỈ trả lời các nội dung liên quan đến trung tâm thương mại MegaMall (chỉ đường, Quầy Lễ tân, Katinat, KFC, gửi xe, tiện ích, giờ mở cửa, sự cố khách hàng như mất đồ, lạc trẻ em, y tế, thoát hiểm, giao nhận đồ). Nếu câu hỏi ngoài phạm vi hoặc yêu cầu nhạy cảm, hãy từ chối khéo léo.\n"
+                "6. Tuân thủ nghiêm ngặt phạm vi quyền hạn theo vai trò dưới đây.\n\n"
+                f"{scoped_context}"
+            )
+
+            # Gọi OpenRouter API với model miễn phí (:free)
+            if api_key and provider == "openrouter":
+                ans = call_openrouter_chat(
+                    api_key=api_key,
+                    preferred_model=config.get("model", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"),
+                    system_prompt=system_prompt,
+                    user_msg=user_msg,
+                    temperature=config.get("temperature", 0.6),
+                    max_tokens=config.get("maxTokens", 800),
+                )
+                if ans:
+                    robot_state["emotion"] = "happy"
+                    nav_action = detect_nav_suggestion(user_msg, ans)
+                    self._send_json({"status": "success", "success": True, "reply": ans, "emotion": "happy", "navAction": nav_action})
+                    return
+
+            # Hỗ trợ tương thích nếu Admin chọn Gemini
+            elif api_key and provider == "gemini":
                 try:
-                    scoped_context = build_scoped_ai_context(role, user_msg)
-                    system_prompt = (
-                        "Bạn là Bé Robi, robot phục vụ thông minh, đáng yêu tại TTTM MegaMall. "
-                        "Luôn dùng 100% tiếng Việt thân thiện, vui vẻ, xưng hô 'em' hoặc 'Robi' và gọi khách là 'anh/chị' hoặc 'quý khách'. "
-                        "Trả lời súc tích trong 2 đến 3 câu. "
-                        f"DỮ LIỆU ĐƯỢC PHÉP TRUY CẬP CHO VAI TRÒ {role.upper()}:\n{scoped_context}"
-                    )
-                    if provider == "gemini":
-                        url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.get('model', 'gemini-1.5-flash')}:generateContent?key={api_key}"
-                        payload = {"contents": [{"parts": [{"text": f"HƯỚNG DẪN: {system_prompt}\n\nCÂU HỎI: {user_msg}\n\nROBI TRẢ LỜI:"}]}]}
-                        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
-                        with urllib.request.urlopen(req, timeout=7) as res:
-                            data = json.loads(res.read().decode("utf-8"))
-                            ans = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.get('model', 'gemini-2.0-flash')}:generateContent?key={api_key}"
+                    payload = {"contents": [{"parts": [{"text": f"{system_prompt}\n\nCÂU HỎI CỦA KHÁCH: {user_msg}\n\nBÉ ROBI TRẢ LỜI:"}]}]}
+                    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+                    with urllib.request.urlopen(req, timeout=10) as res:
+                        data = json.loads(res.read().decode("utf-8"))
+                        ans = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                        if ans:
                             robot_state["emotion"] = "happy"
-                            self._send_json({"status": "success", "success": True, "reply": ans, "emotion": "happy"})
+                            nav_action = detect_nav_suggestion(user_msg, ans)
+                            self._send_json({"status": "success", "success": True, "reply": ans, "emotion": "happy", "navAction": nav_action})
                             return
                 except Exception as e:
-                    print(f"[AI] Gọi cloud thất bại: {e}. Chuyển sang phản hồi nội bộ.")
+                    print(f"[AI] Goi Gemini tam gian doan ({e}), chuyen sang tro ly noi bo.")
 
-            # Trợ lý nội bộ Bé Robi (Hoạt động ổn định 100% không lo rớt mạng)
+            # Trợ lý nội bộ Bé Robi (luôn hoạt động mượt mà ngay cả khi chưa nhập API Key hoặc mất mạng)
             res = generate_robi_reply(role, user_msg)
             robot_state["emotion"] = res.get("emotion", "happy")
-            self._send_json({"status": "success", "success": True, "reply": res["reply"], "emotion": res["emotion"]})
+            nav_action = detect_nav_suggestion(user_msg, res["reply"])
+            self._send_json({"status": "success", "success": True, "reply": res["reply"], "emotion": res["emotion"], "navAction": nav_action})
             return
 
         # 4A. Xác nhận đã đặt hàng lên nóc robot -> Chỉ cho phép khi robot ĐÃ ĐẾN điểm lấy (AT_PICKUP)
@@ -993,10 +1248,12 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                 "forward": "Đang tiến",
                 "backward": "Đang lùi",
                 "reverse": "Đang lùi",
-                "turn_left": "Đang rẽ trái",
-                "turn_right": "Đang rẽ phải",
-                "strafe_left": "Dạt sang trái",
-                "strafe_right": "Dạt sang phải",
+                "turn_left": "Đang xoay trái",
+                "turn_right": "Đang xoay phải",
+                "spin_left": "Đang xoay trái",
+                "spin_right": "Đang xoay phải",
+                "strafe_left": "Đang xoay trái",
+                "strafe_right": "Đang xoay phải",
                 "stop": "Đứng yên",
                 "brake": "Đã phanh"
             }
@@ -1008,9 +1265,9 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
             map_x = robot_state.get("map_x", 480.0)
             map_y = robot_state.get("map_y", 280.0)
 
-            if action == "turn_left":
+            if action in ["turn_left", "spin_left", "strafe_left"]:
                 heading = (heading - 25.0) % 360.0
-            elif action == "turn_right":
+            elif action in ["turn_right", "spin_right", "strafe_right"]:
                 heading = (heading + 25.0) % 360.0
             elif action == "forward":
                 rad = math.radians(heading)
