@@ -138,6 +138,10 @@ class LiveCameraStreamer:
         self._clients = {}  # cid -> threading.Event
         self._nav_active = False
         self._detector = BottleDetector(num_threads=2, target_fps=10.0) if BottleDetector else None
+        if self._detector is not None:
+            # Nạp sẵn model TFLite vào RAM ngay khi khởi động server (0% CPU khi rảnh)
+            # để khi xe bắt đầu chạy không bị trễ 1-2s nạp model
+            threading.Thread(target=self._detector.ensure_loaded, daemon=True).start()
 
     def _ensure_started_locked(self):
         if self._started:
@@ -215,13 +219,24 @@ class LiveCameraStreamer:
                 self._stop_locked()
 
     def set_nav_active(self, active):
-        """Bật camera nhận diện chai nước khi robot đang tự hành; tự tắt khi dừng và không ai xem Điều hành."""
+        """Bật sẵn camera & chờ khung hình đầu tiên trước khi xe lăn bánh; tự tắt khi dừng và không ai xem Điều hành."""
+        started_now = False
         with self._lifecycle_lock:
             self._nav_active = bool(active)
             if self._nav_active:
-                self._ensure_started_locked()
+                was_started = self._started
+                if self._ensure_started_locked():
+                    started_now = not was_started
             elif not self._clients and self._started:
                 self._stop_locked()
+
+        if active and started_now:
+            # Đợi tối đa 1.0s để camera chụp xong khung hình đầu tiên trước khi bánh xe lăn
+            t_wait = time.monotonic() + 1.0
+            while time.monotonic() < t_wait:
+                if self.get_jpeg() is not None:
+                    break
+                time.sleep(0.05)
 
     def get_bottle_state(self):
         if self._detector is None:

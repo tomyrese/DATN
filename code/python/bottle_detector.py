@@ -21,24 +21,24 @@ MODEL_URL = (
 # Các hằng số đã tinh chỉnh thực tế từ test/avoid_bottle.py & test/test_bottle_cam.py
 BOTTLE_IDS = {43}                    # COCO 90-class (0-indexed): 43 = bottle
 BOTTLE_LIKE_IDS = {43, 45, 46, 85}   # bottle, wine glass, cup, vase
-BOTTLE_CONF_THRESH = 0.42
-BOTTLE_FAST_CONF = 0.55
+BOTTLE_CONF_THRESH = 0.36
+BOTTLE_FAST_CONF = 0.50
 OTHER_CONFLICT_THRESH = 0.40
 MIN_ASPECT_HW = 1.05
 MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
 CONFLICT_IOU_THRESH = 0.55
 
-# Hiệu chuẩn theo góc nhìn dọc Camera Pi OV5647 (~41.4°) cho chai nước 500ml (~21cm):
-# Ở 60cm chai chiếm ~46% ảnh; ở 35-40cm (ngưỡng né chuẩn) chai chiếm ~62-75% ảnh và đáy chai >= 92%.
-BOTTLE_CENTER_MIN_X = 0.25
-BOTTLE_CENTER_MAX_X = 0.75
-BOTTLE_TRIGGER_H_RATIO = 0.62        # Chai phải chiếm >= 62% chiều cao ảnh (~35-42cm)
-BOTTLE_TRIGGER_YMAX = 0.92           # ĐỒNG THỜI đáy chai phải chạm gần sát mép dưới ảnh (>= 92%)
-BOTTLE_VERY_CLOSE_H_RATIO = 0.75     # Dự phòng nếu chai rất gần bị cắt mất đáy (>= 75% chiều cao ảnh)
+# Ngưỡng cân bằng cho xe đang di chuyển (có chống mờ chuyển động):
+# Kích hoạt né khi đáy chai chạm >= 85% ảnh VÀ chiều cao >= 36% (hoặc chai rất gần >= 50%)
+BOTTLE_CENTER_MIN_X = 0.22
+BOTTLE_CENTER_MAX_X = 0.78
+BOTTLE_TRIGGER_H_RATIO = 0.36        # Chiều cao tối thiểu kết hợp cùng ymax >= 0.85
+BOTTLE_TRIGGER_YMAX = 0.85           # Đáy chai chạm sàn xuống >= 85% ảnh (~30-40cm)
+BOTTLE_VERY_CLOSE_H_RATIO = 0.50     # Dự phòng nếu chai sát ống kính bị cắt mất đáy (>= 50% chiều cao ảnh)
 BOTTLE_CONFIRM_WINDOW = 3            # Cửa sổ 3 khung gần nhất
 BOTTLE_CONFIRM_HITS = 2              # Cần >= 2/3 khung (~0.2s ở 10fps)
-BOTTLE_STALE_SEC = 0.40              # Quá 0.40s không thấy chai mới -> tự hủy trạng thái cũ
+BOTTLE_STALE_SEC = 0.45              # Quá 0.45s không thấy chai mới -> tự hủy trạng thái cũ
 
 
 def _resolve_model_path():
@@ -156,6 +156,7 @@ class BottleDetector:
         self._model_loaded = False
         self._error = ""
         self._last_infer_t = 0.0
+        self._last_debug_log_t = 0.0
         self._confirm_hits = 0
         self._recent_window = deque(maxlen=BOTTLE_CONFIRM_WINDOW)  # (ts, is_close_frame, cx, bh, ymax, sc)
         self._last_detect_ts = 0.0
@@ -380,6 +381,13 @@ class BottleDetector:
                     "confirm_count": self._confirm_hits,
                     "too_close": too_close,
                 })
+                if found_hits and (now_ts - self._last_debug_log_t) >= 0.5:
+                    self._last_debug_log_t = now_ts
+                    print(
+                        f"[Bottle] cx={med_cx:.2f} h={med_bh:.2f} ymax={med_ymax:.2f} "
+                        f"conf={med_sc:.2f} hits={self._confirm_hits}/{BOTTLE_CONFIRM_WINDOW} "
+                        f"NE={'YES' if too_close else 'no'}"
+                    )
         except Exception as e:
             with self._lock:
                 self._state["error"] = str(e)
