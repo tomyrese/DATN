@@ -155,17 +155,52 @@ class AutonomousNavigator:
         "AVOID_TURN_BACK": "Tính toán góc quay lại vạch line",
         "REJOIN_SEARCH": "Đang dò tìm & bắt lại vạch line",
         "REJOIN_ALIGN": "Đã bắt lại line → Căn chỉnh hướng",
+        "HW_AVOID_CHECK": "Phát hiện chai nước → Kiểm tra hai bên",
+        "HW_AVOID_BLOCKED": "Hai bên đang vướng → Chờ đường thoáng",
+        "HW_AVOID_LEAVE_TURN": "Đang đánh lái tránh chai nước",
+        "HW_AVOID_LEAVE_FWD": "Đang đi ngang tránh chai nước",
+        "HW_AVOID_STRAIGHTEN": "Đang trả lái song song",
+        "HW_AVOID_PASS": "Đang vượt qua chai nước",
+        "HW_AVOID_RETURN_TURN": "Đang quay trở lại đường đi",
+        "HW_AVOID_RETURN_SEARCH": "Đang tìm lại vạch line",
+        "HW_AVOID_ALIGN_STEP": "Đang vào tâm vạch line",
+        "HW_AVOID_ALIGN_PIVOT": "Đang căn thẳng hướng đi",
         "TURNING_AT_JUNCTION": "Đang rẽ tại ngã rẽ theo lộ trình",
         "ARRIVED": "Đã đến đúng vị trí đích",
         "EMERGENCY_STOP": "DỪNG KHẨN CẤP",
     }
 
-    def __init__(self, robot_hw, sonar_hw, line_hw, robot_state, log_callback=None):
+    # Hằng số né chai nước hình thang 7 pha trên phần cứng thật (đồng bộ test/avoid_bottle.py)
+    HW_SIDE_CLEAR_CM = 30.0
+    HW_SIDE_DANGER_CM = 16.0
+    HW_BOTTLE_BESIDE_CM = 30.0
+    HW_RETURN_BLOCK_CM = 24.0
+    HW_AVOID_SPEED = 25
+    HW_AVOID_SEARCH_SPEED = 22
+    HW_TURN_OUTER = 34
+    HW_TURN_INNER = -14
+    HW_MIN_LEAVE_TURN_T = 0.38
+    HW_MAX_LEAVE_TURN_T = 0.62
+    HW_LEAVE_FWD_T = 0.48
+    HW_STRAIGHTEN_RATIO = 0.92
+    HW_MIN_PASS_T = 0.75
+    HW_MAX_PASS_T = 4.50
+    HW_TAIL_CLEAR_T = 0.28
+    HW_RETURN_TURN_T = 0.50
+    HW_MAX_RETURN_SEARCH_T = 3.00
+    HW_ALIGN_STEP_FWD_T = 0.16
+    HW_ALIGN_PIVOT_SPEED = 30
+    HW_MIN_ALIGN_PIVOT_T = 0.18
+    HW_MAX_ALIGN_PIVOT_T = 0.85
+    HW_AVOID_COOLDOWN_T = 0.35
+
+    def __init__(self, robot_hw, sonar_hw, line_hw, robot_state, log_callback=None, camera_provider=None):
         self.robot_hw = robot_hw
         self.sonar_hw = sonar_hw
         self.line_hw = line_hw
         self.robot_state = robot_state
         self.log_cb = log_callback
+        self.camera_provider = camera_provider
 
         self.lock = threading.RLock()
         self.is_hardware = bool(
@@ -202,6 +237,18 @@ class AutonomousNavigator:
         self.avoid_phase_dist = 0.0
         self.avoid_lateral_offset = 0.0
         self.rejoin_timer = 0.0
+
+        # Trạng thái né chai nước 7 pha hình thang (phần cứng thật)
+        self.hw_avoid_start = 0.0
+        self.hw_avoid_dir = -1
+        self.hw_leave_turn_t = self.HW_MIN_LEAVE_TURN_T
+        self.hw_straighten_dir = 1
+        self.hw_straighten_dur = self.HW_MIN_LEAVE_TURN_T * self.HW_STRAIGHTEN_RATIO
+        self.hw_return_aborts = 0
+        self.hw_saw_beside = False
+        self.hw_cleared_at = None
+        self.hw_avoid_cooldown_until = 0.0
+        self.hw_avoid_count = 0
 
         # Bộ nhớ ngã rẽ & hiệu chỉnh vị trí (Re-localization)
         self.last_junction_id = None
@@ -330,6 +377,11 @@ class AutonomousNavigator:
 
             if self.robot_hw:
                 self.robot_hw.enable()
+            if self.camera_provider is not None:
+                try:
+                    self.camera_provider.set_nav_active(True)
+                except Exception:
+                    pass
 
             self._log(
                 "TỰ HÀNH",
@@ -342,6 +394,34 @@ class AutonomousNavigator:
                 "path": self.path_nodes,
                 "state": self.fsm_state,
             }
+
+    def set_camera_provider(self, provider):
+        """Gắn LiveCameraStreamer để nhận trạng thái nhận diện chai nước và tự bật/tắt camera khi tự hành."""
+        self.camera_provider = provider
+
+    def _drive_lr_pct(self, left_pct, right_pct):
+        """Điều khiển độc lập 2 bên bánh theo tốc độ có dấu (-100..100%) cho các pha né chai nước."""
+        if not self.robot_hw:
+            return
+        if left_pct > 0:
+            self.robot_hw.left.forward(int(left_pct))
+        elif left_pct < 0:
+            self.robot_hw.left.reverse(int(abs(left_pct)))
+        else:
+            self.robot_hw.left.stop()
+
+        if right_pct > 0:
+            self.robot_hw.right.forward(int(right_pct))
+        elif right_pct < 0:
+            self.robot_hw.right.reverse(int(abs(right_pct)))
+        else:
+            self.robot_hw.right.stop()
+
+    def _hw_turn_lr(self, direction, outer=None, inner=None):
+        """direction < 0: xoay TRÁI | direction > 0: xoay PHẢI."""
+        o = self.HW_TURN_OUTER if outer is None else outer
+        i = self.HW_TURN_INNER if inner is None else inner
+        return (i, o) if direction < 0 else (o, i)
 
     def start_patrol(self):
         with self.lock:
@@ -356,6 +436,11 @@ class AutonomousNavigator:
             self.patrol_mode = False
             self.fsm_state = "EMERGENCY_STOP" if emergency else "IDLE"
             self._stop_motors(brake=True, disable=emergency)
+            if self.camera_provider is not None:
+                try:
+                    self.camera_provider.set_nav_active(False)
+                except Exception:
+                    pass
             self._sync_state_locked(
                 self.robot_state.get("ultrasonic_left_cm", 45.0),
                 self.robot_state.get("ultrasonic_right_cm", 48.0),
@@ -729,10 +814,22 @@ class AutonomousNavigator:
                     self._drive_motors("spin_right", 38, dt)
 
         # ==============================================================
-        # TRẠNG THÁI 2: BÁM VẠCH LINE 3 KÊNH + QUÉT VẬT CẢN + NGÃ RẼ
+        # TRẠNG THÁI 2: BÁM VẠCH LINE 3 KÊNH + QUÉT CHAI NƯỚC / VẬT CẢN + NGÃ RẼ
         # ==============================================================
         elif self.fsm_state == "FOLLOW_LINE":
-            # A. Phát hiện vật cản phía trước (chỉ bật trong chế độ mô phỏng PC; trên phần cứng thật 2 HC-SR04 gắn vuông góc 2 bên hông nên không kích hoạt né từ HC ở pha bám line)
+            # A0. Phần cứng thật: dùng Camera TFLite nhận diện chai nước phía trước để kích hoạt né hình thang 7 pha
+            if self.is_hardware and self.camera_provider is not None:
+                now_m = time.monotonic()
+                cam_st = self.camera_provider.get_bottle_state()
+                if now_m >= self.hw_avoid_cooldown_until and cam_st.get("too_close"):
+                    self._stop_motors(brake=True)
+                    self.fsm_state = "HW_AVOID_CHECK"
+                    self.hw_avoid_start = now_m
+                    self._log("NÉ CHAI NƯỚC", "Phát hiện chai nước phía trước → Kiểm tra hai bên để né.", "WARNING")
+                    self._sync_state_locked(dl, dr, ls)
+                    return
+
+            # A1. Chế độ mô phỏng PC: phát hiện vật cản bằng siêu âm mô phỏng
             if (not self.is_hardware) and min_d < self.AVOID_TRIGGER_CM and dist_to_goal > 22.0:
                 self.avoid_side = -1 if dl > dr else 1  # Bên nào thoáng hơn thì né sang bên đó
                 self.line_ref_heading = normalize_angle(
@@ -1002,6 +1099,207 @@ class AutonomousNavigator:
             else:
                 self._drive_motors("spin_right", 30, dt)
 
+        # ==============================================================
+        # TRẠNG THÁI 4: CHU TRÌNH NÉ CHAI NƯỚC 7 PHA HÌNH THANG (PHẦN CỨNG THẬT)
+        # ==============================================================
+        elif self.fsm_state == "HW_AVOID_CHECK":
+            now_m = time.monotonic()
+            self._stop_motors(brake=True)
+            if (now_m - self.hw_avoid_start) >= 0.15:
+                d_left = float(dl) if dl is not None else 200.0
+                d_right = float(dr) if dr is not None else 200.0
+                left_clear = d_left >= self.HW_SIDE_CLEAR_CM
+                right_clear = d_right >= self.HW_SIDE_CLEAR_CM
+
+                if not left_clear and not right_clear:
+                    self.fsm_state = "HW_AVOID_BLOCKED"
+                    self.hw_avoid_start = now_m
+                else:
+                    cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
+                    bottle_cx = float(cam_st.get("bottle_cx", 0.5))
+                    if left_clear and not right_clear:
+                        self.hw_avoid_dir = -1
+                    elif right_clear and not left_clear:
+                        self.hw_avoid_dir = 1
+                    elif abs(d_left - d_right) > 15.0:
+                        self.hw_avoid_dir = -1 if d_left > d_right else 1
+                    else:
+                        self.hw_avoid_dir = -1 if bottle_cx >= 0.5 else 1
+
+                    self.hw_leave_turn_t = self.HW_MIN_LEAVE_TURN_T
+                    self.hw_straighten_dir = -self.hw_avoid_dir
+                    self.hw_straighten_dur = self.HW_MIN_LEAVE_TURN_T * self.HW_STRAIGHTEN_RATIO
+                    self.hw_return_aborts = 0
+                    self.hw_saw_beside = False
+                    self.hw_cleared_at = None
+                    self.fsm_state = "HW_AVOID_LEAVE_TURN"
+                    self.hw_avoid_start = now_m
+                    sl, sr = self._hw_turn_lr(self.hw_avoid_dir)
+                    self._drive_lr_pct(sl, sr)
+                    side_txt = "trái" if self.hw_avoid_dir < 0 else "phải"
+                    self._log("NÉ CHAI NƯỚC", f"Bắt đầu đánh lái né chai nước sang bên {side_txt}.", "INFO")
+
+        elif self.fsm_state == "HW_AVOID_BLOCKED":
+            now_m = time.monotonic()
+            self._stop_motors(brake=True)
+            if (now_m - self.hw_avoid_start) >= 0.5:
+                cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
+                if not cam_st.get("bottle_found") and cam_st.get("confirm_count", 0) == 0:
+                    self.fsm_state = "FOLLOW_LINE"
+                else:
+                    self.fsm_state = "HW_AVOID_CHECK"
+                    self.hw_avoid_start = now_m
+
+        elif self.fsm_state == "HW_AVOID_LEAVE_TURN":
+            now_m = time.monotonic()
+            elapsed = now_m - self.hw_avoid_start
+            cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
+            bottle_still_front = bool(cam_st.get("bottle_found") and float(cam_st.get("bottle_h", 0.0)) >= 0.18)
+            if elapsed >= self.HW_MAX_LEAVE_TURN_T or (elapsed >= self.HW_MIN_LEAVE_TURN_T and not bottle_still_front):
+                self.hw_leave_turn_t = elapsed
+                self.fsm_state = "HW_AVOID_LEAVE_FWD"
+                self.hw_avoid_start = now_m
+                self._drive_lr_pct(self.HW_AVOID_SPEED, self.HW_AVOID_SPEED)
+            else:
+                sl, sr = self._hw_turn_lr(self.hw_avoid_dir)
+                self._drive_lr_pct(sl, sr)
+
+        elif self.fsm_state == "HW_AVOID_LEAVE_FWD":
+            now_m = time.monotonic()
+            elapsed = now_m - self.hw_avoid_start
+            side_d = dl if self.hw_avoid_dir < 0 else dr
+            side_blocked = (side_d is not None and side_d <= self.HW_SIDE_DANGER_CM)
+            if side_blocked or elapsed >= self.HW_LEAVE_FWD_T:
+                self.hw_straighten_dir = -self.hw_avoid_dir
+                self.hw_straighten_dur = self.hw_leave_turn_t * self.HW_STRAIGHTEN_RATIO
+                self.fsm_state = "HW_AVOID_STRAIGHTEN"
+                self.hw_avoid_start = now_m
+                sl, sr = self._hw_turn_lr(self.hw_straighten_dir)
+                self._drive_lr_pct(sl, sr)
+            else:
+                self._drive_lr_pct(self.HW_AVOID_SPEED, self.HW_AVOID_SPEED)
+
+        elif self.fsm_state == "HW_AVOID_STRAIGHTEN":
+            now_m = time.monotonic()
+            if (now_m - self.hw_avoid_start) >= self.hw_straighten_dur:
+                self.fsm_state = "HW_AVOID_PASS"
+                self.hw_avoid_start = now_m
+                self.hw_saw_beside = False
+                self.hw_cleared_at = None
+                self._drive_lr_pct(self.HW_AVOID_SPEED, self.HW_AVOID_SPEED)
+            else:
+                sl, sr = self._hw_turn_lr(self.hw_straighten_dir)
+                self._drive_lr_pct(sl, sr)
+
+        elif self.fsm_state == "HW_AVOID_PASS":
+            now_m = time.monotonic()
+            elapsed = now_m - self.hw_avoid_start
+            self._drive_lr_pct(self.HW_AVOID_SPEED, self.HW_AVOID_SPEED)
+            bottle_side_d = dr if self.hw_avoid_dir < 0 else dl
+            still_beside = (bottle_side_d is not None and bottle_side_d <= self.HW_BOTTLE_BESIDE_CM)
+            if still_beside:
+                self.hw_saw_beside = True
+                self.hw_cleared_at = None
+            elif self.hw_saw_beside and self.hw_cleared_at is None:
+                self.hw_cleared_at = now_m
+
+            tail_done = (not self.hw_saw_beside) or (
+                self.hw_cleared_at is not None and (now_m - self.hw_cleared_at) >= self.HW_TAIL_CLEAR_T
+            )
+            if elapsed >= self.HW_MAX_PASS_T or (elapsed >= self.HW_MIN_PASS_T and not still_beside and tail_done):
+                self.fsm_state = "HW_AVOID_RETURN_TURN"
+                self.hw_avoid_start = now_m
+                sl, sr = self._hw_turn_lr(-self.hw_avoid_dir)
+                self._drive_lr_pct(sl, sr)
+
+        elif self.fsm_state == "HW_AVOID_RETURN_TURN":
+            now_m = time.monotonic()
+            elapsed = now_m - self.hw_avoid_start
+            return_side_d = dr if self.hw_avoid_dir < 0 else dl
+            cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
+            return_blocked = (
+                self.hw_return_aborts < 3
+                and (
+                    (return_side_d is not None and return_side_d <= self.HW_RETURN_BLOCK_CM)
+                    or bool(cam_st.get("too_close"))
+                )
+            )
+            if return_blocked:
+                self.hw_return_aborts += 1
+                self.hw_straighten_dir = self.hw_avoid_dir
+                self.hw_straighten_dur = max(0.10, elapsed * self.HW_STRAIGHTEN_RATIO)
+                self.fsm_state = "HW_AVOID_STRAIGHTEN"
+                self.hw_avoid_start = now_m
+                sl, sr = self._hw_turn_lr(self.hw_straighten_dir)
+                self._drive_lr_pct(sl, sr)
+            elif C == 1 and elapsed >= 0.18:
+                self.fsm_state = "HW_AVOID_ALIGN_STEP"
+                self.hw_avoid_start = now_m
+                self._drive_lr_pct(self.HW_AVOID_SEARCH_SPEED, self.HW_AVOID_SEARCH_SPEED)
+            elif elapsed >= self.HW_RETURN_TURN_T:
+                self.fsm_state = "HW_AVOID_RETURN_SEARCH"
+                self.hw_avoid_start = now_m
+                self._drive_lr_pct(self.HW_AVOID_SEARCH_SPEED, self.HW_AVOID_SEARCH_SPEED)
+            else:
+                sl, sr = self._hw_turn_lr(-self.hw_avoid_dir)
+                self._drive_lr_pct(sl, sr)
+
+        elif self.fsm_state == "HW_AVOID_RETURN_SEARCH":
+            now_m = time.monotonic()
+            elapsed = now_m - self.hw_avoid_start
+            return_side_d = dr if self.hw_avoid_dir < 0 else dl
+            cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
+            return_blocked = (
+                self.hw_return_aborts < 3
+                and (
+                    (return_side_d is not None and return_side_d <= self.HW_RETURN_BLOCK_CM)
+                    or bool(cam_st.get("too_close"))
+                )
+            )
+            if C == 1:
+                self.fsm_state = "HW_AVOID_ALIGN_STEP"
+                self.hw_avoid_start = now_m
+                self._drive_lr_pct(self.HW_AVOID_SEARCH_SPEED, self.HW_AVOID_SEARCH_SPEED)
+            elif return_blocked:
+                self.hw_return_aborts += 1
+                self.hw_straighten_dir = self.hw_avoid_dir
+                self.hw_straighten_dur = self.HW_RETURN_TURN_T * self.HW_STRAIGHTEN_RATIO
+                self.fsm_state = "HW_AVOID_STRAIGHTEN"
+                self.hw_avoid_start = now_m
+                sl, sr = self._hw_turn_lr(self.hw_straighten_dir)
+                self._drive_lr_pct(sl, sr)
+            elif elapsed < self.HW_MAX_RETURN_SEARCH_T:
+                self._drive_lr_pct(self.HW_AVOID_SEARCH_SPEED, self.HW_AVOID_SEARCH_SPEED)
+            else:
+                self._stop_motors(brake=True)
+                self.fsm_state = "FOLLOW_LINE"
+
+        elif self.fsm_state == "HW_AVOID_ALIGN_STEP":
+            now_m = time.monotonic()
+            if (now_m - self.hw_avoid_start) >= self.HW_ALIGN_STEP_FWD_T:
+                self.fsm_state = "HW_AVOID_ALIGN_PIVOT"
+                self.hw_avoid_start = now_m
+                sl, sr = self._hw_turn_lr(self.hw_avoid_dir, outer=self.HW_ALIGN_PIVOT_SPEED, inner=-self.HW_ALIGN_PIVOT_SPEED)
+                self._drive_lr_pct(sl, sr)
+            else:
+                self._drive_lr_pct(self.HW_AVOID_SEARCH_SPEED, self.HW_AVOID_SEARCH_SPEED)
+
+        elif self.fsm_state == "HW_AVOID_ALIGN_PIVOT":
+            now_m = time.monotonic()
+            elapsed = now_m - self.hw_avoid_start
+            if elapsed >= self.HW_MAX_ALIGN_PIVOT_T or (elapsed >= self.HW_MIN_ALIGN_PIVOT_T and C == 1):
+                self.hw_avoid_count += 1
+                self.fsm_state = "FOLLOW_LINE"
+                self.hw_avoid_cooldown_until = now_m + self.HW_AVOID_COOLDOWN_T
+                self.all_black_ticks = 0
+                self.no_line_ticks = 0
+                if self.camera_provider is not None:
+                    self.camera_provider.reset_bottle_confirmation()
+                self._log("NÉ CHAI NƯỚC", "Đã né chai nước an toàn và quay lại vạch line.", "SUCCESS")
+            else:
+                sl, sr = self._hw_turn_lr(self.hw_avoid_dir, outer=self.HW_ALIGN_PIVOT_SPEED, inner=-self.HW_ALIGN_PIVOT_SPEED)
+                self._drive_lr_pct(sl, sr)
+
         self._sync_state_locked(dl, dr, ls)
 
     def _finish_arrival(self, dl, dr, ls):
@@ -1040,6 +1338,11 @@ class AutonomousNavigator:
 
         self.enabled = False
         self.fsm_state = "ARRIVED"
+        if self.camera_provider is not None:
+            try:
+                self.camera_provider.set_nav_active(False)
+            except Exception:
+                pass
         self._sync_state_locked(dl, dr, ls)
 
     def _continue_patrol(self, next_target):

@@ -78,6 +78,7 @@ try:
     from ultrasonic_sensor import DualUltrasonicSensor, LineTrackingSensor
     from config import SCHEMATIC_PINOUT_TABLE, OLED_I2C_CONFIG
     from autonomous_navigator import AutonomousNavigator
+    from bottle_detector import BottleDetector
     robot_hw = Robot4WD()
     sonar_hw = DualUltrasonicSensor()
     line_hw = LineTrackingSensor()
@@ -86,6 +87,7 @@ except Exception:
     sonar_hw = None
     line_hw = None
     AutonomousNavigator = None
+    BottleDetector = None
     SCHEMATIC_PINOUT_TABLE = []
     OLED_I2C_CONFIG = {"I2C_BUS": 1, "I2C_ADDRESS": 0x3C, "SDA_PIN": 2, "SCL_PIN": 3}
 
@@ -101,6 +103,8 @@ robot_state = {
     "current_location": "Điểm chính",
     "obstacle_status": "An toàn",
     "obstacle_cm": 45.0,
+    "bottle_detected": False,
+    "bottle_too_close": False,
     "map_x": 1000.0,
     "map_y": 220.0,
     "heading": 270.0,
@@ -130,6 +134,8 @@ class LiveCameraStreamer:
         self._started = False
         self._error = None
         self._clients = {}  # cid -> threading.Event
+        self._nav_active = False
+        self._detector = BottleDetector(num_threads=2, target_fps=7.5) if BottleDetector else None
 
     def _ensure_started_locked(self):
         if self._started:
@@ -197,14 +203,32 @@ class LiveCameraStreamer:
             else:
                 for ev in self._clients.values():
                     ev.set()
-            if not self._clients and self._started:
+            if not self._clients and not self._nav_active and self._started:
                 self._stop_locked()
 
     def unregister_stream(self, cid):
         with self._lifecycle_lock:
             self._clients.pop(cid, None)
-            if not self._clients and self._started:
+            if not self._clients and not self._nav_active and self._started:
                 self._stop_locked()
+
+    def set_nav_active(self, active):
+        """Bật camera nhận diện chai nước khi robot đang tự hành; tự tắt khi dừng và không ai xem Điều hành."""
+        with self._lifecycle_lock:
+            self._nav_active = bool(active)
+            if self._nav_active:
+                self._ensure_started_locked()
+            elif not self._clients and self._started:
+                self._stop_locked()
+
+    def get_bottle_state(self):
+        if self._detector is None:
+            return {"ready": False, "bottle_found": False, "bottle_any": False, "too_close": False, "bottle_cx": 0.5, "bottle_h": 0.0, "bottle_conf": 0.0, "confirm_count": 0}
+        return self._detector.get_state()
+
+    def reset_bottle_confirmation(self):
+        if self._detector is not None:
+            self._detector.reset_confirmation()
 
     def active_client_count(self):
         with self._lifecycle_lock:
@@ -222,6 +246,11 @@ class LiveCameraStreamer:
                     if not ret or frame is None:
                         self._stop.wait(0.05)
                         continue
+                if self._detector is not None:
+                    frame = self._detector.process_frame(self._cv2, frame)
+                    st = self._detector.get_state()
+                    robot_state["bottle_detected"] = bool(st.get("bottle_any"))
+                    robot_state["bottle_too_close"] = bool(st.get("too_close"))
                 ok, buf = self._cv2.imencode(".jpg", frame, [int(self._cv2.IMWRITE_JPEG_QUALITY), 65])
                 if ok:
                     with self._frame_lock:
@@ -256,18 +285,25 @@ class LiveCameraStreamer:
             self._cam = None
         self._cam_type = None
         self._started = False
+        robot_state["bottle_detected"] = False
+        robot_state["bottle_too_close"] = False
+        if self._detector is not None:
+            self._detector.reset_confirmation()
         with self._frame_lock:
             self._latest_jpeg = None
 
     def stop(self):
         with self._lifecycle_lock:
+            self._nav_active = False
             for ev in self._clients.values():
                 ev.set()
             self._clients.clear()
             self._stop_locked()
 
 
-camera_streamer = LiveCameraStreamer(width=320, height=240, fps=10)
+camera_streamer = LiveCameraStreamer(width=320, height=240, fps=15)
+if navigator is not None:
+    navigator.set_camera_provider(camera_streamer)
 
 # Tiện ích đọc / ghi JSON
 def load_json(filepath, default):

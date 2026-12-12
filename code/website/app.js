@@ -520,6 +520,19 @@
     });
     setText("cam-hud-loc", displayLoc);
     setText("cam-hud-dir", displayDir);
+    const camBottleEl = document.getElementById("cam-bottle-badge");
+    if (camBottleEl) {
+      if (r.bottle_too_close) {
+        camBottleEl.textContent = "Phát hiện chai nước • Đang né";
+        camBottleEl.style.background = "rgba(225, 29, 72, 0.88)";
+      } else if (r.bottle_detected) {
+        camBottleEl.textContent = "Phát hiện chai nước";
+        camBottleEl.style.background = "rgba(217, 119, 6, 0.88)";
+      } else {
+        camBottleEl.textContent = "Đường thoáng";
+        camBottleEl.style.background = "rgba(15, 23, 42, 0.72)";
+      }
+    }
 
     const updateSideSafety = (side, rawVal) => {
       const info = obstacleToLabel(rawVal);
@@ -2442,6 +2455,7 @@
               <canvas id="robot-cam-canvas" width="960" height="540" class="hidden"></canvas>
               <div class="cam-top-bar">
                 <span class="cam-pill"><span class="cam-rec-dot"></span><span id="cam-live-badge">Hình ảnh trực tiếp</span></span>
+                <span class="cam-pill" id="cam-bottle-badge">Đường thoáng</span>
               </div>
               <div class="cam-bottom-bar">
                 <span class="cam-pill" id="cam-hud-loc">${escapeHtml(state.robot.current_location)}</span>
