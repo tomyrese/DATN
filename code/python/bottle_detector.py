@@ -8,6 +8,7 @@ import os
 import threading
 import time
 import urllib.request
+from collections import deque
 
 import numpy as np
 
@@ -28,10 +29,14 @@ MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
 CONFLICT_IOU_THRESH = 0.55
 
-BOTTLE_CENTER_MIN_X = 0.18
-BOTTLE_CENTER_MAX_X = 0.82
-BOTTLE_TRIGGER_H_RATIO = 0.26
-BOTTLE_CONFIRM_FRAMES = 2
+BOTTLE_CENTER_MIN_X = 0.20
+BOTTLE_CENTER_MAX_X = 0.80
+BOTTLE_TRIGGER_H_RATIO = 0.28        # Chiều cao chai >= 28% khung hình (đủ gần)
+BOTTLE_TRIGGER_YMAX = 0.78           # Đáy chai chạm sàn xuống >= 78% chiều cao ảnh (ổn định theo khoảng cách bất kể chai cao/thấp)
+BOTTLE_MIN_H_FOR_YMAX = 0.20         # Chặn nhiễu nhỏ ở mép dưới ảnh
+BOTTLE_CONFIRM_WINDOW = 3            # Cửa sổ 3 khung gần nhất
+BOTTLE_CONFIRM_HITS = 2              # Cần >= 2/3 khung đạt ngưỡng -> không né sớm do 1 khung nhiễu, không né trễ khi rớt 1 khung mờ
+BOTTLE_STALE_SEC = 0.45              # Quá 0.45s không thấy chai mới -> tự hủy trạng thái cũ
 
 
 def _resolve_model_path():
@@ -133,9 +138,9 @@ def _parse_outputs(itp, out_details):
 
 
 class BottleDetector:
-    """Bộ nhận diện chai nước TFLite an toàn đa luồng + vẽ khung lên ảnh MJPEG."""
+    """Bộ nhận diện chai nước TFLite an toàn đa luồng + lọc ổn định khoảng cách né + vẽ khung lên ảnh MJPEG."""
 
-    def __init__(self, num_threads=2, target_fps=7.5):
+    def __init__(self, num_threads=2, target_fps=10.0):
         self.num_threads = num_threads
         self.min_infer_dt = 1.0 / max(1.0, float(target_fps))
         self._lock = threading.Lock()
@@ -150,6 +155,8 @@ class BottleDetector:
         self._error = ""
         self._last_infer_t = 0.0
         self._confirm_hits = 0
+        self._recent_window = deque(maxlen=BOTTLE_CONFIRM_WINDOW)  # (ts, is_close_frame, cx, bh, ymax, sc)
+        self._last_detect_ts = 0.0
         self._last_boxes = []  # list of (conf, box, in_corridor, is_close)
         self._state = {
             "ready": False,
@@ -158,6 +165,7 @@ class BottleDetector:
             "bottle_any": False,
             "bottle_cx": 0.5,
             "bottle_h": 0.0,
+            "bottle_ymax": 0.0,
             "bottle_conf": 0.0,
             "confirm_count": 0,
             "too_close": False,
@@ -221,17 +229,25 @@ class BottleDetector:
     def reset_confirmation(self):
         with self._lock:
             self._confirm_hits = 0
+            self._recent_window.clear()
+            self._last_detect_ts = 0.0
             self._last_boxes = []
             self._state["bottle_found"] = False
             self._state["bottle_any"] = False
             self._state["bottle_h"] = 0.0
+            self._state["bottle_ymax"] = 0.0
             self._state["bottle_conf"] = 0.0
             self._state["confirm_count"] = 0
             self._state["too_close"] = False
 
     def get_state(self):
         with self._lock:
-            return dict(self._state)
+            st = dict(self._state)
+            # Tự hủy trạng thái cũ nếu quá 0.45s không có khung hình mới
+            if st["too_close"] and self._last_detect_ts > 0.0 and (time.monotonic() - self._last_detect_ts) > BOTTLE_STALE_SEC:
+                st["too_close"] = False
+                st["bottle_found"] = False
+            return st
 
     def process_frame(self, cv2_mod, bgr_frame):
         """Chạy nhận diện (theo nhịp TARGET_FPS) và vẽ khung nhận diện chai nước trực tiếp lên frame BGR."""
@@ -306,42 +322,61 @@ class BottleDetector:
                 cx = 0.5 * (xmin + xmax)
                 bh = ymax - ymin
                 in_corridor = (BOTTLE_CENTER_MIN_X <= cx <= BOTTLE_CENTER_MAX_X)
-                is_close = in_corridor and (bh >= BOTTLE_TRIGGER_H_RATIO)
-                annotated_boxes.append((sc, box, in_corridor, is_close))
+                # Đánh giá khoảng cách ổn định bằng cả đáy chai chạm sàn (ymax) lẫn chiều cao (bh)
+                frame_close = in_corridor and (
+                    bh >= BOTTLE_TRIGGER_H_RATIO
+                    or (ymax >= BOTTLE_TRIGGER_YMAX and bh >= BOTTLE_MIN_H_FOR_YMAX)
+                )
+                annotated_boxes.append((sc, box, in_corridor, frame_close))
                 if in_corridor:
-                    if best_corridor is None or bh > best_corridor[2]:
-                        best_corridor = (sc, cx, bh)
+                    # Ưu tiên chai gần nhất (đáy ymax lớn nhất / chiều cao lớn nhất)
+                    score_dist = ymax + bh * 0.5
+                    if best_corridor is None or score_dist > best_corridor[4]:
+                        best_corridor = (sc, cx, bh, ymax, score_dist, frame_close)
 
+            now_ts = time.monotonic()
             with self._lock:
                 self._last_boxes = annotated_boxes
                 if best_corridor is not None:
-                    sc, cx, bh = best_corridor
-                    self._confirm_hits = min(self._confirm_hits + 1, 5)
-                    confirmed = (sc >= BOTTLE_FAST_CONF) or (self._confirm_hits >= BOTTLE_CONFIRM_FRAMES)
-                    too_close = bool(confirmed and bh >= BOTTLE_TRIGGER_H_RATIO)
-                    self._state.update({
-                        "ready": True,
-                        "model_loaded": True,
-                        "bottle_found": True,
-                        "bottle_any": True,
-                        "bottle_cx": float(cx),
-                        "bottle_h": float(bh),
-                        "bottle_conf": float(sc),
-                        "confirm_count": self._confirm_hits,
-                        "too_close": too_close,
-                    })
+                    sc, cx, bh, ymax, _, frame_close = best_corridor
+                    self._recent_window.append((now_ts, frame_close, cx, bh, ymax, sc))
+                    self._last_detect_ts = now_ts
                 else:
-                    self._confirm_hits = max(0, self._confirm_hits - 1)
-                    self._state.update({
-                        "ready": True,
-                        "model_loaded": True,
-                        "bottle_found": False,
-                        "bottle_any": len(annotated_boxes) > 0,
-                        "bottle_h": 0.0,
-                        "bottle_conf": 0.0,
-                        "confirm_count": self._confirm_hits,
-                        "too_close": False,
-                    })
+                    self._recent_window.append((now_ts, False, 0.5, 0.0, 0.0, 0.0))
+
+                # Lọc bỏ các mẫu quá cũ trong cửa sổ
+                fresh = [item for item in self._recent_window if (now_ts - item[0]) <= BOTTLE_STALE_SEC]
+                close_hits = [item for item in fresh if item[1]]
+                found_hits = [item for item in fresh if item[3] > 0.0]
+
+                self._confirm_hits = len(close_hits)
+                if found_hits:
+                    med_cx = float(np.median([x[2] for x in found_hits]))
+                    med_bh = float(np.median([x[3] for x in found_hits]))
+                    med_ymax = float(np.median([x[4] for x in found_hits]))
+                    med_sc = float(np.median([x[5] for x in found_hits]))
+                else:
+                    med_cx, med_bh, med_ymax, med_sc = 0.5, 0.0, 0.0, 0.0
+
+                # Chỉ kích hoạt né khi >= 2/3 khung gần nhất đều xác nhận gần VÀ giá trị trung vị đạt ngưỡng
+                median_close = (
+                    med_bh >= BOTTLE_TRIGGER_H_RATIO
+                    or (med_ymax >= BOTTLE_TRIGGER_YMAX and med_bh >= BOTTLE_MIN_H_FOR_YMAX)
+                )
+                too_close = bool(len(close_hits) >= BOTTLE_CONFIRM_HITS and median_close)
+
+                self._state.update({
+                    "ready": True,
+                    "model_loaded": True,
+                    "bottle_found": len(found_hits) > 0,
+                    "bottle_any": len(annotated_boxes) > 0 or len(found_hits) > 0,
+                    "bottle_cx": med_cx,
+                    "bottle_h": med_bh,
+                    "bottle_ymax": med_ymax,
+                    "bottle_conf": med_sc,
+                    "confirm_count": self._confirm_hits,
+                    "too_close": too_close,
+                })
         except Exception as e:
             with self._lock:
                 self._state["error"] = str(e)
@@ -350,11 +385,13 @@ class BottleDetector:
         out = bgr_frame.copy()
         h, w = out.shape[:2]
 
-        # Hai vạch mảnh đánh dấu vùng hành lang phía trước mũi xe
+        # Hai vạch mảnh đánh dấu vùng hành lang trước mũi xe + vạch ngang ngưỡng kích hoạt né
         x_l = int(w * BOTTLE_CENTER_MIN_X)
         x_r = int(w * BOTTLE_CENTER_MAX_X)
+        y_trig = int(h * BOTTLE_TRIGGER_YMAX)
         cv2_mod.line(out, (x_l, 0), (x_l, h), (235, 165, 60), 1)
         cv2_mod.line(out, (x_r, 0), (x_r, h), (235, 165, 60), 1)
+        cv2_mod.line(out, (x_l, y_trig), (x_r, y_trig), (60, 140, 245), 1)
 
         with self._lock:
             boxes = list(self._last_boxes)

@@ -135,7 +135,7 @@ class LiveCameraStreamer:
         self._error = None
         self._clients = {}  # cid -> threading.Event
         self._nav_active = False
-        self._detector = BottleDetector(num_threads=2, target_fps=7.5) if BottleDetector else None
+        self._detector = BottleDetector(num_threads=2, target_fps=10.0) if BottleDetector else None
 
     def _ensure_started_locked(self):
         if self._started:
