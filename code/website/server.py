@@ -79,6 +79,7 @@ try:
     from config import SCHEMATIC_PINOUT_TABLE, OLED_I2C_CONFIG
     from autonomous_navigator import AutonomousNavigator
     from bottle_detector import BottleDetector
+    from oled_display import OledDisplayManager
     robot_hw = Robot4WD()
     sonar_hw = DualUltrasonicSensor()
     line_hw = LineTrackingSensor()
@@ -88,6 +89,7 @@ except Exception:
     line_hw = None
     AutonomousNavigator = None
     BottleDetector = None
+    OledDisplayManager = None
     SCHEMATIC_PINOUT_TABLE = []
     OLED_I2C_CONFIG = {"I2C_BUS": 1, "I2C_ADDRESS": 0x3C, "SDA_PIN": 2, "SCL_PIN": 3}
 
@@ -1383,12 +1385,12 @@ class RobiServerHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": "Bộ điều hướng tự hành chưa sẵn sàng."}, 500)
                 return
 
-            # Nếu là khách nhờ dẫn đường trong lúc robot đang bận giao hàng nội bộ
+            # Nếu là khách nhờ dẫn đường trong lúc robot đang bận giao hàng (kể cả lúc đang chờ đặt/nhận hàng)
             if not is_staff:
                 missions = load_json(MISSIONS_FILE, [])
-                busy = any(m.get("status") in ["GOING_TO_PICKUP", "GOING_TO_DROPOFF"] for m in missions)
+                busy = any(m.get("status") != "COMPLETED" for m in missions)
                 if busy:
-                    self._send_json({"error": "Bé Robi hiện đang bận giao đơn hàng nội bộ. Quý khách vui lòng đợi trong giây lát nhé!"}, 409)
+                    self._send_json({"error": "Bé Robi hiện đang bận giao đơn hàng. Quý khách vui lòng đợi trong giây lát nhé!"}, 409)
                     return
 
             if body.get("patrol"):
@@ -1546,8 +1548,28 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
+oled_manager = None
+
+
+def get_oled_status_snapshot():
+    """Trả về trạng thái đơn đang giao & tự hành cho màn hình OLED (ẩn QR khi đang bận)."""
+    missions = load_json(MISSIONS_FILE, [])
+    active_mission = next((m for m in missions if m.get("status") != "COMPLETED"), None)
+    return {
+        "active_mission": active_mission,
+        "nav_state": robot_state.get("nav_state", "IDLE"),
+        "target_store": robot_state.get("target_store") or "",
+        "current_location": robot_state.get("current_location") or "Điểm chính",
+    }
+
+
 def shutdown_all():
-    """Dừng toàn bộ bộ điều hướng, camera, phanh & ngắt động cơ, giải phóng GPIO khi bấm Ctrl+C."""
+    """Dừng toàn bộ bộ điều hướng, camera, OLED, phanh & ngắt động cơ, giải phóng GPIO khi bấm Ctrl+C."""
+    if oled_manager is not None:
+        try:
+            oled_manager.stop()
+        except Exception:
+            pass
     try:
         camera_streamer.stop()
     except Exception:
@@ -1578,6 +1600,16 @@ def shutdown_all():
 
 
 def run_server(port=8080):
+    global oled_manager
+    if OledDisplayManager is not None:
+        oled_manager = OledDisplayManager(
+            port=port,
+            i2c_bus=OLED_I2C_CONFIG.get("I2C_BUS", 1),
+            i2c_addr=OLED_I2C_CONFIG.get("I2C_ADDRESS", 0x3C),
+            state_provider=get_oled_status_snapshot,
+        )
+        oled_manager.start()
+
     server_address = ("", port)
     httpd = ThreadedHTTPServer(server_address, RobiServerHandler)
     print("=" * 65)
