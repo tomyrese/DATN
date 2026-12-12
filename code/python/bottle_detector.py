@@ -29,13 +29,13 @@ MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
 CONFLICT_IOU_THRESH = 0.55
 
-BOTTLE_CENTER_MIN_X = 0.20
-BOTTLE_CENTER_MAX_X = 0.80
-BOTTLE_TRIGGER_H_RATIO = 0.28        # Chiều cao chai >= 28% khung hình (đủ gần)
-BOTTLE_TRIGGER_YMAX = 0.78           # Đáy chai chạm sàn xuống >= 78% chiều cao ảnh (ổn định theo khoảng cách bất kể chai cao/thấp)
-BOTTLE_MIN_H_FOR_YMAX = 0.20         # Chặn nhiễu nhỏ ở mép dưới ảnh
-BOTTLE_CONFIRM_WINDOW = 3            # Cửa sổ 3 khung gần nhất
-BOTTLE_CONFIRM_HITS = 2              # Cần >= 2/3 khung đạt ngưỡng -> không né sớm do 1 khung nhiễu, không né trễ khi rớt 1 khung mờ
+BOTTLE_CENTER_MIN_X = 0.24
+BOTTLE_CENTER_MAX_X = 0.76
+BOTTLE_TRIGGER_H_RATIO = 0.34        # Chai phải đủ lớn (>= 34% chiều cao ảnh) mới kích hoạt né
+BOTTLE_TRIGGER_YMAX = 0.86           # ĐỒNG THỜI đáy chai chạm sàn phải tiến sát mũi xe (>= 86% chiều cao ảnh)
+BOTTLE_VERY_CLOSE_H_RATIO = 0.48     # Dự phòng nếu chai quá sát ống kính bị cắt mất phần đáy (>= 48% chiều cao ảnh)
+BOTTLE_CONFIRM_WINDOW = 4            # Cửa sổ 4 khung gần nhất
+BOTTLE_CONFIRM_HITS = 3              # Cần >= 3/4 khung đạt ngưỡng -> loại bỏ hoàn toàn né sớm
 BOTTLE_STALE_SEC = 0.45              # Quá 0.45s không thấy chai mới -> tự hủy trạng thái cũ
 
 
@@ -322,10 +322,11 @@ class BottleDetector:
                 cx = 0.5 * (xmin + xmax)
                 bh = ymax - ymin
                 in_corridor = (BOTTLE_CENTER_MIN_X <= cx <= BOTTLE_CENTER_MAX_X)
-                # Đánh giá khoảng cách ổn định bằng cả đáy chai chạm sàn (ymax) lẫn chiều cao (bh)
+                # Yêu cầu ĐỒNG THỜI đáy chai sát mũi xe (ymax >= 0.86) VÀ chiều cao đủ lớn (bh >= 0.34)
+                # để tránh né sớm khi chai còn ở xa; chỉ dự phòng khi chai chiếm >= 48% chiều cao ảnh
                 frame_close = in_corridor and (
-                    bh >= BOTTLE_TRIGGER_H_RATIO
-                    or (ymax >= BOTTLE_TRIGGER_YMAX and bh >= BOTTLE_MIN_H_FOR_YMAX)
+                    (ymax >= BOTTLE_TRIGGER_YMAX and bh >= BOTTLE_TRIGGER_H_RATIO)
+                    or (bh >= BOTTLE_VERY_CLOSE_H_RATIO)
                 )
                 annotated_boxes.append((sc, box, in_corridor, frame_close))
                 if in_corridor:
@@ -358,10 +359,10 @@ class BottleDetector:
                 else:
                     med_cx, med_bh, med_ymax, med_sc = 0.5, 0.0, 0.0, 0.0
 
-                # Chỉ kích hoạt né khi >= 2/3 khung gần nhất đều xác nhận gần VÀ giá trị trung vị đạt ngưỡng
+                # Chỉ kích hoạt né khi >= 3/4 khung gần nhất đều xác nhận gần VÀ giá trị trung vị đạt ngưỡng AND
                 median_close = (
-                    med_bh >= BOTTLE_TRIGGER_H_RATIO
-                    or (med_ymax >= BOTTLE_TRIGGER_YMAX and med_bh >= BOTTLE_MIN_H_FOR_YMAX)
+                    (med_ymax >= BOTTLE_TRIGGER_YMAX and med_bh >= BOTTLE_TRIGGER_H_RATIO)
+                    or (med_bh >= BOTTLE_VERY_CLOSE_H_RATIO)
                 )
                 too_close = bool(len(close_hits) >= BOTTLE_CONFIRM_HITS and median_close)
 
