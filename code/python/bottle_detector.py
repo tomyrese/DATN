@@ -29,20 +29,22 @@ MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
 CONFLICT_IOU_THRESH = 0.55
 
-# Thuật toán đo khoảng cách chai nước bằng Camera Pinhole (OV5647 320x240, VFOV ~41.4°, HFOV ~53.5°):
-# Kết hợp cả chiều cao chuẩn (21 cm) và đường kính chai chuẩn (6.5 cm) -> đo chính xác cả khi chai sát mũi xe bị cắt đỉnh/đáy!
-CAM_FX_PX = 317.5                    # Tiêu cự quy đổi theo pixel cho khung 320x240
-CAM_FY_PX = 317.5
-BOTTLE_REAL_HEIGHT_CM = 21.0         # Chiều cao trung bình chai nước 500ml (cm)
-BOTTLE_REAL_WIDTH_CM = 6.5           # Đường kính trung bình chai nước 500ml (cm)
+# Thuật toán đo khoảng cách chai nước bằng Camera Pinhole (OV5647 320x240):
+# Kết hợp cả chiều cao (19 cm) và đường kính chai (6.0 cm) -> đo ổn định cho cả chai 330ml và 500ml,
+# hoạt động tốt trong vùng lấy nét của OV5647 (20-60 cm) trước khi chai bị mờ/cắt khung hình.
+CAM_FX_PX = 280.0
+CAM_FY_PX = 280.0
+BOTTLE_REAL_HEIGHT_CM = 19.0         # Chiều cao trung bình chai 330ml-500ml (cm)
+BOTTLE_REAL_WIDTH_CM = 6.0           # Đường kính trung bình chai 330ml-500ml (cm)
 CAM_NOSE_OFFSET_CM = 6.0             # Khoảng lùi từ mũi cản trước xe vào ống kính camera (cm)
 
-# Vùng hành lang & khoảng cách kích hoạt né (tính từ mũi xe, cm)
-# Mặc định 10 cm (cộng quãng phanh ~4-5 cm ở tốc độ 26% -> xe dừng & bắt đầu né ngay tầm ~5 cm trước chai!)
+# Vùng hành lang & khoảng cách kích hoạt né (tính từ mũi xe, cm):
+# - > 28 cm: còn xa -> chỉ theo dõi (khung xanh), KHÔNG né sớm.
+# - <= 28 cm: đủ gần trong vùng lấy nét OV5647 (sau quãng phanh ~6-8 cm xe dừng gọn cách chai ~18-20 cm để xoay 4WD không quẹt góc mũi).
 BOTTLE_CENTER_MIN_X = 0.20
 BOTTLE_CENTER_MAX_X = 0.80
 BOTTLE_AVOID_MIN_CM = 1.0
-BOTTLE_AVOID_MAX_CM = float(os.environ.get("ROBI_BOTTLE_TRIGGER_CM", "10.0"))
+BOTTLE_AVOID_MAX_CM = float(os.environ.get("ROBI_BOTTLE_TRIGGER_CM", "28.0"))
 BOTTLE_CONFIRM_HITS = 2
 BOTTLE_STALE_SEC = 1.20
 
@@ -447,7 +449,7 @@ class BottleDetector:
             # Đỏ nếu chai nằm trong vùng khoảng cách né, xanh lá nếu còn ở xa
             color = (48, 59, 255) if is_close else (60, 210, 80)
             cv2_mod.rectangle(out, (x1, y1), (x2, y2), color, 2)
-            label = "CHAI NUOC - NE!" if is_close else "CHAI NUOC"
+            label = f"NE! {dist_cm:.0f}cm" if is_close else f"CHAI {dist_cm:.0f}cm"
             ty = max(16, y1 - 6)
             cv2_mod.putText(out, label, (x1, ty), cv2_mod.FONT_HERSHEY_SIMPLEX, 0.48, color, 2, cv2_mod.LINE_AA)
 
