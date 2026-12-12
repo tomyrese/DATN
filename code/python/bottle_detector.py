@@ -20,14 +20,15 @@ MODEL_URL = (
 
 # Các hằng số đã tinh chỉnh thực tế từ test/avoid_bottle.py & test/test_bottle_cam.py
 BOTTLE_IDS = {43}                    # COCO 90-class (0-indexed): 43 = bottle
-BOTTLE_LIKE_IDS = {43, 45, 46, 85}   # bottle, wine glass, cup, vase
-BOTTLE_CONF_THRESH = 0.35
-BOTTLE_FAST_CONF = 0.48              # Tin cậy >= 0.48 và nằm trong vùng khoảng cách né -> kích hoạt ngay
-OTHER_CONFLICT_THRESH = 0.40
-MIN_ASPECT_HW = 0.85                 # Cho phép h/w >= 0.85 khi chai rất gần (5-15cm) bị cắt phần trên/dưới
-MAX_ASPECT_HW = 5.00
+BOTTLE_LIKE_IDS = {43, 45, 46, 85}   # bottle, wine glass, cup, vase (khi chai rất gần giữa tâm bị cắt cổ chai, model hay gọi là cup/vase)
+BOTTLE_CONF_THRESH = 0.28            # Hạ nhẹ cho chai gần giữa tâm bị cắt cổ / mờ chuyển động
+BOTTLE_EDGE_CONF_THRESH = 0.36       # Ngoài rìa giữ ngưỡng cao hơn tránh báo nhầm
+BOTTLE_FAST_CONF = 0.42              # Tin cậy >= 0.42 và nằm trong vùng khoảng cách né -> kích hoạt ngay
+OTHER_CONFLICT_THRESH = 0.50
+MIN_ASPECT_HW = 0.60                 # Cho phép h/w >= 0.60 khi chai rất gần giữa tâm bị cắt phần đỉnh/đáy
+MAX_ASPECT_HW = 5.50
 NMS_IOU_THRESH = 0.45
-CONFLICT_IOU_THRESH = 0.55
+CONFLICT_IOU_THRESH = 0.75           # Chỉ loại khi vật thể khác trùng rất khít (>= 75% IoU) và tin cậy cao hơn hẳn
 
 # Thuật toán đo khoảng cách chai nước bằng Camera Pinhole (OV5647 320x240):
 # Kết hợp cả chiều cao (19 cm) và đường kính chai (6.0 cm) -> đo ổn định cho cả chai 330ml và 500ml,
@@ -39,10 +40,8 @@ BOTTLE_REAL_WIDTH_CM = 6.0           # Đường kính trung bình chai 330ml-50
 CAM_NOSE_OFFSET_CM = 6.0             # Khoảng lùi từ mũi cản trước xe vào ống kính camera (cm)
 
 # Vùng hành lang & khoảng cách kích hoạt né (tính từ mũi xe, cm):
-# - > 28 cm: còn xa -> chỉ theo dõi (khung xanh), KHÔNG né sớm.
-# - <= 28 cm: đủ gần trong vùng lấy nét OV5647 (sau quãng phanh ~6-8 cm xe dừng gọn cách chai ~18-20 cm để xoay 4WD không quẹt góc mũi).
-BOTTLE_CENTER_MIN_X = 0.20
-BOTTLE_CENTER_MAX_X = 0.80
+BOTTLE_CENTER_MIN_X = 0.14
+BOTTLE_CENTER_MAX_X = 0.86
 BOTTLE_AVOID_MIN_CM = 1.0
 BOTTLE_AVOID_MAX_CM = float(os.environ.get("ROBI_BOTTLE_TRIGGER_CM", "28.0"))
 BOTTLE_CONFIRM_HITS = 2
@@ -330,9 +329,15 @@ class BottleDetector:
                         continue
                     cid = int(round(float(classes[i])))
                     box = _unletterbox_box(boxes[i], self._in_w, self._in_h, pad_info)
+                    cx = 0.5 * (float(box[1]) + float(box[3]))
+                    in_center = (BOTTLE_CENTER_MIN_X <= cx <= BOTTLE_CENTER_MAX_X)
                     if cid in BOTTLE_IDS:
-                        if sc >= BOTTLE_CONF_THRESH:
+                        req_sc = BOTTLE_CONF_THRESH if in_center else BOTTLE_EDGE_CONF_THRESH
+                        if sc >= req_sc:
                             raw_bottles.append((sc, box))
+                    elif cid in BOTTLE_LIKE_IDS and in_center and sc >= 0.30:
+                        # Khi chai nằm sát giữa tâm bị cắt cổ/nắp, EfficientDet thường gắn nhãn cup/vase (46/85)
+                        raw_bottles.append((sc, box))
                     elif cid not in BOTTLE_LIKE_IDS and sc >= OTHER_CONFLICT_THRESH:
                         other_objs.append((sc, cid, box))
 
@@ -346,7 +351,7 @@ class BottleDetector:
                 aspect_hw = (bh * h) / max(1.0, bw * w)
                 if not (MIN_ASPECT_HW <= aspect_hw <= MAX_ASPECT_HW):
                     continue
-                if any(_compute_iou(box, obox) >= CONFLICT_IOU_THRESH and osc >= sc for osc, _, obox in other_objs):
+                if any(_compute_iou(box, obox) >= CONFLICT_IOU_THRESH and osc >= (sc + 0.15) for osc, _, obox in other_objs):
                     continue
                 if any(_compute_iou(box, kb) >= NMS_IOU_THRESH for _, kb in filtered):
                     continue
