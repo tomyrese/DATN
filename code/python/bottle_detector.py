@@ -21,24 +21,22 @@ MODEL_URL = (
 # Các hằng số đã tinh chỉnh thực tế từ test/avoid_bottle.py & test/test_bottle_cam.py
 BOTTLE_IDS = {43}                    # COCO 90-class (0-indexed): 43 = bottle
 BOTTLE_LIKE_IDS = {43, 45, 46, 85}   # bottle, wine glass, cup, vase
-BOTTLE_CONF_THRESH = 0.36
-BOTTLE_FAST_CONF = 0.50
+BOTTLE_CONF_THRESH = 0.35
+BOTTLE_FAST_CONF = 0.48              # Tin cậy >= 0.48 và đủ gần -> kích hoạt né ngay 1 khung (không bị trễ khi xe đang chạy)
 OTHER_CONFLICT_THRESH = 0.40
 MIN_ASPECT_HW = 1.05
 MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
 CONFLICT_IOU_THRESH = 0.55
 
-# Ngưỡng cân bằng cho xe đang di chuyển (có chống mờ chuyển động):
-# Kích hoạt né khi đáy chai chạm >= 85% ảnh VÀ chiều cao >= 36% (hoặc chai rất gần >= 50%)
-BOTTLE_CENTER_MIN_X = 0.22
-BOTTLE_CENTER_MAX_X = 0.78
-BOTTLE_TRIGGER_H_RATIO = 0.36        # Chiều cao tối thiểu kết hợp cùng ymax >= 0.85
-BOTTLE_TRIGGER_YMAX = 0.85           # Đáy chai chạm sàn xuống >= 85% ảnh (~30-40cm)
-BOTTLE_VERY_CLOSE_H_RATIO = 0.50     # Dự phòng nếu chai sát ống kính bị cắt mất đáy (>= 50% chiều cao ảnh)
-BOTTLE_CONFIRM_WINDOW = 3            # Cửa sổ 3 khung gần nhất
-BOTTLE_CONFIRM_HITS = 2              # Cần >= 2/3 khung (~0.2s ở 10fps)
-BOTTLE_STALE_SEC = 0.45              # Quá 0.45s không thấy chai mới -> tự hủy trạng thái cũ
+# Ngưỡng cân bằng cho xe đang di chuyển (chống mờ ảnh & không bị hết hạn cửa sổ khi Pi 4 chạy ~5-8 FPS):
+BOTTLE_CENTER_MIN_X = 0.20
+BOTTLE_CENTER_MAX_X = 0.80
+BOTTLE_TRIGGER_H_RATIO = 0.34        # Chiều cao tối thiểu kết hợp cùng ymax >= 0.80
+BOTTLE_TRIGGER_YMAX = 0.80           # Đáy chai chạm sàn xuống >= 80% ảnh
+BOTTLE_VERY_CLOSE_H_RATIO = 0.44     # Dự phòng nếu chai sát ống kính bị cắt mất đáy (>= 44% chiều cao ảnh)
+BOTTLE_CONFIRM_HITS = 2              # Cần 2 khung cho mức tin cậy thấp (0.35 - 0.47); >= 0.48 né ngay
+BOTTLE_STALE_SEC = 1.20              # Chỉ hủy trạng thái cũ nếu > 1.2s không có khung hình mới (không bị rớt khi Pi chạy 5 FPS)
 
 
 def _resolve_model_path():
@@ -146,6 +144,7 @@ class BottleDetector:
         self.num_threads = num_threads
         self.min_infer_dt = 1.0 / max(1.0, float(target_fps))
         self._lock = threading.Lock()
+        self._load_lock = threading.Lock()
         self._itp = None
         self._in_det = None
         self._out_det = None
@@ -158,7 +157,6 @@ class BottleDetector:
         self._last_infer_t = 0.0
         self._last_debug_log_t = 0.0
         self._confirm_hits = 0
-        self._recent_window = deque(maxlen=BOTTLE_CONFIRM_WINDOW)  # (ts, is_close_frame, cx, bh, ymax, sc)
         self._last_detect_ts = 0.0
         self._last_boxes = []  # list of (conf, box, in_corridor, is_close)
         self._state = {
@@ -176,63 +174,63 @@ class BottleDetector:
         }
 
     def ensure_loaded(self):
-        if self._init_attempted:
-            return self._model_loaded
-        self._init_attempted = True
+        with self._load_lock:
+            if self._init_attempted:
+                return self._model_loaded
+            self._init_attempted = True
 
-        Interpreter = None
-        for mod_path in (
-            "tflite_runtime.interpreter",
-            "ai_edge_litert.interpreter",
-            "tensorflow.lite.python.interpreter",
-        ):
+            Interpreter = None
+            for mod_path in (
+                "tflite_runtime.interpreter",
+                "ai_edge_litert.interpreter",
+                "tensorflow.lite.python.interpreter",
+            ):
+                try:
+                    mod = __import__(mod_path, fromlist=["Interpreter"])
+                    Interpreter = getattr(mod, "Interpreter", None)
+                    if Interpreter is not None:
+                        break
+                except Exception:
+                    continue
+
+            if Interpreter is None:
+                self._error = "Chưa cài tflite_runtime / ai_edge_litert"
+                with self._lock:
+                    self._state["error"] = self._error
+                print(f"[BottleDetector] {self._error} -> Chỉ phát hình camera.")
+                return False
+
+            model_path = _resolve_model_path()
             try:
-                mod = __import__(mod_path, fromlist=["Interpreter"])
-                Interpreter = getattr(mod, "Interpreter", None)
-                if Interpreter is not None:
-                    break
-            except Exception:
-                continue
-
-        if Interpreter is None:
-            self._error = "Chưa cài tflite_runtime / ai_edge_litert"
-            with self._lock:
-                self._state["error"] = self._error
-            print(f"[BottleDetector] {self._error} -> Chỉ phát hình camera.")
-            return False
-
-        model_path = _resolve_model_path()
-        try:
-            if not os.path.exists(model_path):
-                os.makedirs(os.path.dirname(model_path), exist_ok=True)
-                print(f"[BottleDetector] Đang tải model nhận diện chai nước về {model_path}...")
-                urllib.request.urlretrieve(MODEL_URL, model_path)
-            itp = Interpreter(model_path=model_path, num_threads=self.num_threads)
-            itp.allocate_tensors()
-            self._itp = itp
-            self._in_det = itp.get_input_details()
-            self._out_det = itp.get_output_details()
-            self._in_h = int(self._in_det[0]["shape"][1])
-            self._in_w = int(self._in_det[0]["shape"][2])
-            self._in_dtype = self._in_det[0]["dtype"]
-            self._model_loaded = True
-            with self._lock:
-                self._state["ready"] = True
-                self._state["model_loaded"] = True
-                self._state["error"] = ""
-            print(f"[BottleDetector] Đã nạp model EfficientDet-Lite0 ({self._in_w}x{self._in_h}).")
-            return True
-        except Exception as e:
-            self._error = str(e)
-            with self._lock:
-                self._state["error"] = self._error
-            print(f"[BottleDetector] Lỗi nạp model: {e}")
-            return False
+                if not os.path.exists(model_path):
+                    os.makedirs(os.path.dirname(model_path), exist_ok=True)
+                    print(f"[BottleDetector] Đang tải model nhận diện chai nước về {model_path}...")
+                    urllib.request.urlretrieve(MODEL_URL, model_path)
+                itp = Interpreter(model_path=model_path, num_threads=self.num_threads)
+                itp.allocate_tensors()
+                self._itp = itp
+                self._in_det = itp.get_input_details()
+                self._out_det = itp.get_output_details()
+                self._in_h = int(self._in_det[0]["shape"][1])
+                self._in_w = int(self._in_det[0]["shape"][2])
+                self._in_dtype = self._in_det[0]["dtype"]
+                self._model_loaded = True
+                with self._lock:
+                    self._state["ready"] = True
+                    self._state["model_loaded"] = True
+                    self._state["error"] = ""
+                print(f"[BottleDetector] Đã nạp model EfficientDet-Lite0 ({self._in_w}x{self._in_h}).")
+                return True
+            except Exception as e:
+                self._error = str(e)
+                with self._lock:
+                    self._state["error"] = self._error
+                print(f"[BottleDetector] Lỗi nạp model: {e}")
+                return False
 
     def reset_confirmation(self):
         with self._lock:
             self._confirm_hits = 0
-            self._recent_window.clear()
             self._last_detect_ts = 0.0
             self._last_boxes = []
             self._state["bottle_found"] = False
@@ -343,51 +341,44 @@ class BottleDetector:
                 self._last_boxes = annotated_boxes
                 if best_corridor is not None:
                     sc, cx, bh, ymax, _, frame_close = best_corridor
-                    self._recent_window.append((now_ts, frame_close, cx, bh, ymax, sc))
                     self._last_detect_ts = now_ts
+                    if frame_close:
+                        self._confirm_hits = min(self._confirm_hits + 1, 5)
+                    else:
+                        self._confirm_hits = max(0, self._confirm_hits - 1)
+                    confirmed = (sc >= BOTTLE_FAST_CONF) or (self._confirm_hits >= BOTTLE_CONFIRM_HITS)
+                    too_close = bool(frame_close and confirmed)
+                    self._state.update({
+                        "ready": True,
+                        "model_loaded": True,
+                        "bottle_found": True,
+                        "bottle_any": True,
+                        "bottle_cx": float(cx),
+                        "bottle_h": float(bh),
+                        "bottle_ymax": float(ymax),
+                        "bottle_conf": float(sc),
+                        "confirm_count": self._confirm_hits,
+                        "too_close": too_close,
+                    })
+                    if (now_ts - self._last_debug_log_t) >= 0.5:
+                        self._last_debug_log_t = now_ts
+                        print(
+                            f"[Bottle] cx={cx:.2f} h={bh:.2f} ymax={ymax:.2f} "
+                            f"conf={sc:.2f} hits={self._confirm_hits} NE={'YES' if too_close else 'no'}"
+                        )
                 else:
-                    self._recent_window.append((now_ts, False, 0.5, 0.0, 0.0, 0.0))
-
-                # Lọc bỏ các mẫu quá cũ trong cửa sổ
-                fresh = [item for item in self._recent_window if (now_ts - item[0]) <= BOTTLE_STALE_SEC]
-                close_hits = [item for item in fresh if item[1]]
-                found_hits = [item for item in fresh if item[3] > 0.0]
-
-                self._confirm_hits = len(close_hits)
-                if found_hits:
-                    med_cx = float(np.median([x[2] for x in found_hits]))
-                    med_bh = float(np.median([x[3] for x in found_hits]))
-                    med_ymax = float(np.median([x[4] for x in found_hits]))
-                    med_sc = float(np.median([x[5] for x in found_hits]))
-                else:
-                    med_cx, med_bh, med_ymax, med_sc = 0.5, 0.0, 0.0, 0.0
-
-                # Chỉ kích hoạt né khi >= 3/4 khung gần nhất đều xác nhận gần VÀ giá trị trung vị đạt ngưỡng AND
-                median_close = (
-                    (med_ymax >= BOTTLE_TRIGGER_YMAX and med_bh >= BOTTLE_TRIGGER_H_RATIO)
-                    or (med_bh >= BOTTLE_VERY_CLOSE_H_RATIO)
-                )
-                too_close = bool(len(close_hits) >= BOTTLE_CONFIRM_HITS and median_close)
-
-                self._state.update({
-                    "ready": True,
-                    "model_loaded": True,
-                    "bottle_found": len(found_hits) > 0,
-                    "bottle_any": len(annotated_boxes) > 0 or len(found_hits) > 0,
-                    "bottle_cx": med_cx,
-                    "bottle_h": med_bh,
-                    "bottle_ymax": med_ymax,
-                    "bottle_conf": med_sc,
-                    "confirm_count": self._confirm_hits,
-                    "too_close": too_close,
-                })
-                if found_hits and (now_ts - self._last_debug_log_t) >= 0.5:
-                    self._last_debug_log_t = now_ts
-                    print(
-                        f"[Bottle] cx={med_cx:.2f} h={med_bh:.2f} ymax={med_ymax:.2f} "
-                        f"conf={med_sc:.2f} hits={self._confirm_hits}/{BOTTLE_CONFIRM_WINDOW} "
-                        f"NE={'YES' if too_close else 'no'}"
-                    )
+                    self._confirm_hits = max(0, self._confirm_hits - 1)
+                    self._state.update({
+                        "ready": True,
+                        "model_loaded": True,
+                        "bottle_found": False,
+                        "bottle_any": len(annotated_boxes) > 0,
+                        "bottle_h": 0.0,
+                        "bottle_ymax": 0.0,
+                        "bottle_conf": 0.0,
+                        "confirm_count": self._confirm_hits,
+                        "too_close": False,
+                    })
         except Exception as e:
             with self._lock:
                 self._state["error"] = str(e)

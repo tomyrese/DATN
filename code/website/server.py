@@ -272,7 +272,8 @@ class LiveCameraStreamer:
                 if ok:
                     with self._frame_lock:
                         self._latest_jpeg = buf.tobytes()
-            except Exception:
+            except Exception as e:
+                print(f"[CAM] Lỗi vòng chụp camera: {e}")
                 self._stop.wait(0.1)
             dt = time.monotonic() - t0
             if dt < interval:
@@ -318,7 +319,7 @@ class LiveCameraStreamer:
             self._stop_locked()
 
 
-camera_streamer = LiveCameraStreamer(width=320, height=240, fps=15)
+camera_streamer = LiveCameraStreamer(width=320, height=240, fps=20)
 if navigator is not None:
     navigator.set_camera_provider(camera_streamer)
 
