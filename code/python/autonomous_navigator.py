@@ -193,7 +193,7 @@ class AutonomousNavigator:
     HW_ALIGN_PIVOT_SPEED = 30
     HW_MIN_ALIGN_PIVOT_T = 0.18
     HW_MAX_ALIGN_PIVOT_T = 0.85
-    HW_AVOID_COOLDOWN_T = 0.50
+    HW_AVOID_COOLDOWN_T = 2.00
 
     def __init__(self, robot_hw, sonar_hw, line_hw, robot_state, log_callback=None, camera_provider=None):
         self.robot_hw = robot_hw
@@ -1155,6 +1155,8 @@ class AutonomousNavigator:
                     self.hw_cleared_at = None
                     self.fsm_state = "HW_AVOID_LEAVE_TURN"
                     self.hw_avoid_start = time.monotonic()
+                    if self.camera_provider is not None:
+                        self.camera_provider.reset_bottle_confirmation()
                     sl, sr = self._hw_turn_lr(self.hw_avoid_dir)
                     self._drive_lr_pct(sl, sr)
                     side_txt = "trái" if self.hw_avoid_dir < 0 else "phải"
@@ -1243,24 +1245,7 @@ class AutonomousNavigator:
         elif self.fsm_state == "HW_AVOID_RETURN_TURN":
             now_m = time.monotonic()
             elapsed = now_m - self.hw_avoid_start
-            return_side_d = dr if self.hw_avoid_dir < 0 else dl
-            cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
-            return_blocked = (
-                self.hw_return_aborts < 3
-                and (
-                    (return_side_d is not None and return_side_d <= self.HW_RETURN_BLOCK_CM)
-                    or bool(cam_st.get("too_close"))
-                )
-            )
-            if return_blocked:
-                self.hw_return_aborts += 1
-                self.hw_straighten_dir = self.hw_avoid_dir
-                self.hw_straighten_dur = max(0.10, elapsed * self.HW_STRAIGHTEN_RATIO)
-                self.fsm_state = "HW_AVOID_STRAIGHTEN"
-                self.hw_avoid_start = now_m
-                sl, sr = self._hw_turn_lr(self.hw_straighten_dir)
-                self._drive_lr_pct(sl, sr)
-            elif C == 1 and elapsed >= 0.18:
+            if C == 1 and elapsed >= 0.18:
                 self.fsm_state = "HW_AVOID_ALIGN_STEP"
                 self.hw_avoid_start = now_m
                 self._drive_lr_pct(self.HW_AVOID_SEARCH_SPEED, self.HW_AVOID_SEARCH_SPEED)
@@ -1275,32 +1260,20 @@ class AutonomousNavigator:
         elif self.fsm_state == "HW_AVOID_RETURN_SEARCH":
             now_m = time.monotonic()
             elapsed = now_m - self.hw_avoid_start
-            return_side_d = dr if self.hw_avoid_dir < 0 else dl
-            cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
-            return_blocked = (
-                self.hw_return_aborts < 3
-                and (
-                    (return_side_d is not None and return_side_d <= self.HW_RETURN_BLOCK_CM)
-                    or bool(cam_st.get("too_close"))
-                )
-            )
             if C == 1:
                 self.fsm_state = "HW_AVOID_ALIGN_STEP"
                 self.hw_avoid_start = now_m
                 self._drive_lr_pct(self.HW_AVOID_SEARCH_SPEED, self.HW_AVOID_SEARCH_SPEED)
-            elif return_blocked:
-                self.hw_return_aborts += 1
-                self.hw_straighten_dir = self.hw_avoid_dir
-                self.hw_straighten_dur = self.HW_RETURN_TURN_T * self.HW_STRAIGHTEN_RATIO
-                self.fsm_state = "HW_AVOID_STRAIGHTEN"
-                self.hw_avoid_start = now_m
-                sl, sr = self._hw_turn_lr(self.hw_straighten_dir)
-                self._drive_lr_pct(sl, sr)
             elif elapsed < self.HW_MAX_RETURN_SEARCH_T:
                 self._drive_lr_pct(self.HW_AVOID_SEARCH_SPEED, self.HW_AVOID_SEARCH_SPEED)
             else:
                 self._stop_motors(brake=True)
                 self.fsm_state = "FOLLOW_LINE"
+                self.hw_avoid_cooldown_until = now_m + self.HW_AVOID_COOLDOWN_T
+                self.all_black_ticks = 0
+                self.no_line_ticks = 0
+                if self.camera_provider is not None:
+                    self.camera_provider.reset_bottle_confirmation()
 
         elif self.fsm_state == "HW_AVOID_ALIGN_STEP":
             now_m = time.monotonic()
