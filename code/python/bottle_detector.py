@@ -21,22 +21,24 @@ MODEL_URL = (
 # Các hằng số đã tinh chỉnh thực tế từ test/avoid_bottle.py & test/test_bottle_cam.py
 BOTTLE_IDS = {43}                    # COCO 90-class (0-indexed): 43 = bottle
 BOTTLE_LIKE_IDS = {43, 45, 46, 85}   # bottle, wine glass, cup, vase
-BOTTLE_CONF_THRESH = 0.35
-BOTTLE_FAST_CONF = 0.48
+BOTTLE_CONF_THRESH = 0.42
+BOTTLE_FAST_CONF = 0.55
 OTHER_CONFLICT_THRESH = 0.40
 MIN_ASPECT_HW = 1.05
 MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
 CONFLICT_IOU_THRESH = 0.55
 
-BOTTLE_CENTER_MIN_X = 0.24
-BOTTLE_CENTER_MAX_X = 0.76
-BOTTLE_TRIGGER_H_RATIO = 0.44        # Chai phải rất gần (chiếm >= 44% chiều cao ảnh) mới kích hoạt né
-BOTTLE_TRIGGER_YMAX = 0.91           # ĐỒNG THỜI đáy chai chạm sàn phải xuống sát mép dưới (>= 91% chiều cao ảnh)
-BOTTLE_VERY_CLOSE_H_RATIO = 0.58     # Dự phòng nếu chai sát ống kính bị cắt mất phần đáy (>= 58% chiều cao ảnh)
-BOTTLE_CONFIRM_WINDOW = 4            # Cửa sổ 4 khung gần nhất
-BOTTLE_CONFIRM_HITS = 3              # Cần >= 3/4 khung đạt ngưỡng -> loại bỏ hoàn toàn né sớm
-BOTTLE_STALE_SEC = 0.45              # Quá 0.45s không thấy chai mới -> tự hủy trạng thái cũ
+# Hiệu chuẩn theo góc nhìn dọc Camera Pi OV5647 (~41.4°) cho chai nước 500ml (~21cm):
+# Ở 60cm chai chiếm ~46% ảnh; ở 35-40cm (ngưỡng né chuẩn) chai chiếm ~62-75% ảnh và đáy chai >= 92%.
+BOTTLE_CENTER_MIN_X = 0.25
+BOTTLE_CENTER_MAX_X = 0.75
+BOTTLE_TRIGGER_H_RATIO = 0.62        # Chai phải chiếm >= 62% chiều cao ảnh (~35-42cm)
+BOTTLE_TRIGGER_YMAX = 0.92           # ĐỒNG THỜI đáy chai phải chạm gần sát mép dưới ảnh (>= 92%)
+BOTTLE_VERY_CLOSE_H_RATIO = 0.75     # Dự phòng nếu chai rất gần bị cắt mất đáy (>= 75% chiều cao ảnh)
+BOTTLE_CONFIRM_WINDOW = 3            # Cửa sổ 3 khung gần nhất
+BOTTLE_CONFIRM_HITS = 2              # Cần >= 2/3 khung (~0.2s ở 10fps)
+BOTTLE_STALE_SEC = 0.40              # Quá 0.40s không thấy chai mới -> tự hủy trạng thái cũ
 
 
 def _resolve_model_path():

@@ -170,30 +170,30 @@ class AutonomousNavigator:
         "EMERGENCY_STOP": "DỪNG KHẨN CẤP",
     }
 
-    # Hằng số né chai nước hình thang 7 pha trên phần cứng thật (đã tăng khoảng vượt & thoát đuôi chống đụng chai khi quay về)
+    # Hằng số né chai nước hình thang 7 pha trên phần cứng thật
+    # Dùng xoay tại chỗ đối xứng (+30% / -30%) tránh kẹt bánh trong ở 14%, kết hợp đo siêu âm 22Hz bên phía chai
     HW_SIDE_CLEAR_CM = 30.0
     HW_SIDE_DANGER_CM = 16.0
-    HW_BOTTLE_BESIDE_CM = 38.0
+    HW_BOTTLE_BESIDE_CM = 40.0
     HW_RETURN_BLOCK_CM = 32.0
-    HW_AVOID_SPEED = 25
+    HW_AVOID_SPEED = 26
     HW_AVOID_SEARCH_SPEED = 22
-    HW_TURN_OUTER = 34
-    HW_TURN_INNER = -14
-    HW_MIN_LEAVE_TURN_T = 0.40
-    HW_MAX_LEAVE_TURN_T = 0.64
-    HW_LEAVE_FWD_T = 0.62
-    HW_STRAIGHTEN_RATIO = 0.92
+    HW_TURN_OUTER = 30
+    HW_TURN_INNER = -30
+    HW_LEAVE_TURN_T = 0.42
+    HW_LEAVE_FWD_T = 0.68
+    HW_STRAIGHTEN_RATIO = 1.00
     HW_MIN_PASS_T = 1.05
-    HW_MIN_PASS_NO_SONAR_T = 1.55
+    HW_MIN_PASS_NO_SONAR_T = 1.65
     HW_MAX_PASS_T = 4.80
-    HW_TAIL_CLEAR_T = 0.55
-    HW_RETURN_TURN_T = 0.50
+    HW_TAIL_CLEAR_T = 0.60
+    HW_RETURN_TURN_T = 0.42
     HW_MAX_RETURN_SEARCH_T = 3.20
     HW_ALIGN_STEP_FWD_T = 0.16
     HW_ALIGN_PIVOT_SPEED = 30
     HW_MIN_ALIGN_PIVOT_T = 0.18
     HW_MAX_ALIGN_PIVOT_T = 0.85
-    HW_AVOID_COOLDOWN_T = 0.35
+    HW_AVOID_COOLDOWN_T = 0.50
 
     def __init__(self, robot_hw, sonar_hw, line_hw, robot_state, log_callback=None, camera_provider=None):
         self.robot_hw = robot_hw
@@ -242,9 +242,9 @@ class AutonomousNavigator:
         # Trạng thái né chai nước 7 pha hình thang (phần cứng thật)
         self.hw_avoid_start = 0.0
         self.hw_avoid_dir = -1
-        self.hw_leave_turn_t = self.HW_MIN_LEAVE_TURN_T
+        self.hw_leave_turn_t = self.HW_LEAVE_TURN_T
         self.hw_straighten_dir = 1
-        self.hw_straighten_dur = self.HW_MIN_LEAVE_TURN_T * self.HW_STRAIGHTEN_RATIO
+        self.hw_straighten_dur = self.HW_LEAVE_TURN_T * self.HW_STRAIGHTEN_RATIO
         self.hw_return_aborts = 0
         self.hw_saw_beside = False
         self.hw_cleared_at = None
@@ -553,14 +553,25 @@ class AutonomousNavigator:
             # KHÔNG đọc siêu âm trong pha đang xoay (TURNING_AT_JUNCTION) và chỉ đọc luân phiên 1 bên mỗi 0.15s
             # để tránh timeout HC-SR04 làm trễ vòng điều khiển (trước đây block 70-100ms gây xoay lố line!).
             now = time.perf_counter()
-            if self.fsm_state != "TURNING_AT_JUNCTION" and (now - self.last_us_read_time) >= 0.15:
-                if self.us_read_left_next:
+            in_hw_avoid = self.fsm_state.startswith("HW_AVOID_")
+            us_interval = 0.045 if in_hw_avoid else 0.15
+            if self.fsm_state not in ("TURNING_AT_JUNCTION", "HW_AVOID_ALIGN_PIVOT") and (now - self.last_us_read_time) >= us_interval:
+                if self.fsm_state == "HW_AVOID_PASS":
+                    # Trong pha chạy vượt song song: tập trung đọc siêu âm đúng bên phía chai nước ở 22 Hz để không bao giờ trượt chai!
+                    if self.hw_avoid_dir < 0:
+                        d = self.sonar_hw.read_right_cm()
+                        self.last_us_right = d if d is not None else 120.0
+                    else:
+                        d = self.sonar_hw.read_left_cm()
+                        self.last_us_left = d if d is not None else 120.0
+                elif self.us_read_left_next:
                     d = self.sonar_hw.read_left_cm()
                     self.last_us_left = d if d is not None else 120.0
+                    self.us_read_left_next = False
                 else:
                     d = self.sonar_hw.read_right_cm()
                     self.last_us_right = d if d is not None else 120.0
-                self.us_read_left_next = not self.us_read_left_next
+                    self.us_read_left_next = True
                 self.last_us_read_time = now
             ls = self.line_hw.read_channels()
             return round(self.last_us_left, 1), round(self.last_us_right, 1), ls
@@ -1106,15 +1117,24 @@ class AutonomousNavigator:
         elif self.fsm_state == "HW_AVOID_CHECK":
             now_m = time.monotonic()
             self._stop_motors(brake=True)
-            if (now_m - self.hw_avoid_start) >= 0.15:
-                d_left = float(dl) if dl is not None else 200.0
-                d_right = float(dr) if dr is not None else 200.0
+            if (now_m - self.hw_avoid_start) >= 0.12:
+                # Đo trung vị 3 mẫu tươi của cả 2 bên Trái/Phải trong lúc xe đứng yên (không dùng giá trị cũ!)
+                if self.sonar_hw and hasattr(self.sonar_hw, "read_filtered_both_cm"):
+                    fl, fr = self.sonar_hw.read_filtered_both_cm(samples=3, sample_delay=0.02)
+                    d_left = float(fl) if fl is not None else 200.0
+                    d_right = float(fr) if fr is not None else 200.0
+                    self.last_us_left = min(120.0, d_left)
+                    self.last_us_right = min(120.0, d_right)
+                else:
+                    d_left = float(dl) if dl is not None else 200.0
+                    d_right = float(dr) if dr is not None else 200.0
+
                 left_clear = d_left >= self.HW_SIDE_CLEAR_CM
                 right_clear = d_right >= self.HW_SIDE_CLEAR_CM
 
                 if not left_clear and not right_clear:
                     self.fsm_state = "HW_AVOID_BLOCKED"
-                    self.hw_avoid_start = now_m
+                    self.hw_avoid_start = time.monotonic()
                 else:
                     cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
                     bottle_cx = float(cam_st.get("bottle_cx", 0.5))
@@ -1127,18 +1147,18 @@ class AutonomousNavigator:
                     else:
                         self.hw_avoid_dir = -1 if bottle_cx >= 0.5 else 1
 
-                    self.hw_leave_turn_t = self.HW_MIN_LEAVE_TURN_T
+                    self.hw_leave_turn_t = self.HW_LEAVE_TURN_T
                     self.hw_straighten_dir = -self.hw_avoid_dir
-                    self.hw_straighten_dur = self.HW_MIN_LEAVE_TURN_T * self.HW_STRAIGHTEN_RATIO
+                    self.hw_straighten_dur = self.HW_LEAVE_TURN_T * self.HW_STRAIGHTEN_RATIO
                     self.hw_return_aborts = 0
                     self.hw_saw_beside = False
                     self.hw_cleared_at = None
                     self.fsm_state = "HW_AVOID_LEAVE_TURN"
-                    self.hw_avoid_start = now_m
+                    self.hw_avoid_start = time.monotonic()
                     sl, sr = self._hw_turn_lr(self.hw_avoid_dir)
                     self._drive_lr_pct(sl, sr)
                     side_txt = "trái" if self.hw_avoid_dir < 0 else "phải"
-                    self._log("NÉ CHAI NƯỚC", f"Bắt đầu đánh lái né chai nước sang bên {side_txt}.", "INFO")
+                    self._log("NÉ CHAI NƯỚC", f"Đánh lái xoay tại chỗ né chai sang bên {side_txt}.", "INFO")
 
         elif self.fsm_state == "HW_AVOID_BLOCKED":
             now_m = time.monotonic()
@@ -1152,12 +1172,10 @@ class AutonomousNavigator:
                     self.hw_avoid_start = now_m
 
         elif self.fsm_state == "HW_AVOID_LEAVE_TURN":
+            # Xoay tại chỗ góc cố định đối xứng (~50°) để sau khi trả lái chắc chắn song song line
             now_m = time.monotonic()
-            elapsed = now_m - self.hw_avoid_start
-            cam_st = self.camera_provider.get_bottle_state() if self.camera_provider else {}
-            bottle_still_front = bool(cam_st.get("bottle_found") and float(cam_st.get("bottle_h", 0.0)) >= 0.18)
-            if elapsed >= self.HW_MAX_LEAVE_TURN_T or (elapsed >= self.HW_MIN_LEAVE_TURN_T and not bottle_still_front):
-                self.hw_leave_turn_t = elapsed
+            if (now_m - self.hw_avoid_start) >= self.HW_LEAVE_TURN_T:
+                self.hw_leave_turn_t = self.HW_LEAVE_TURN_T
                 self.fsm_state = "HW_AVOID_LEAVE_FWD"
                 self.hw_avoid_start = now_m
                 self._drive_lr_pct(self.HW_AVOID_SPEED, self.HW_AVOID_SPEED)
