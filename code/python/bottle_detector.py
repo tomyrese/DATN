@@ -31,9 +31,9 @@ CONFLICT_IOU_THRESH = 0.55
 
 BOTTLE_CENTER_MIN_X = 0.24
 BOTTLE_CENTER_MAX_X = 0.76
-BOTTLE_TRIGGER_H_RATIO = 0.34        # Chai phải đủ lớn (>= 34% chiều cao ảnh) mới kích hoạt né
-BOTTLE_TRIGGER_YMAX = 0.86           # ĐỒNG THỜI đáy chai chạm sàn phải tiến sát mũi xe (>= 86% chiều cao ảnh)
-BOTTLE_VERY_CLOSE_H_RATIO = 0.48     # Dự phòng nếu chai quá sát ống kính bị cắt mất phần đáy (>= 48% chiều cao ảnh)
+BOTTLE_TRIGGER_H_RATIO = 0.44        # Chai phải rất gần (chiếm >= 44% chiều cao ảnh) mới kích hoạt né
+BOTTLE_TRIGGER_YMAX = 0.91           # ĐỒNG THỜI đáy chai chạm sàn phải xuống sát mép dưới (>= 91% chiều cao ảnh)
+BOTTLE_VERY_CLOSE_H_RATIO = 0.58     # Dự phòng nếu chai sát ống kính bị cắt mất phần đáy (>= 58% chiều cao ảnh)
 BOTTLE_CONFIRM_WINDOW = 4            # Cửa sổ 4 khung gần nhất
 BOTTLE_CONFIRM_HITS = 3              # Cần >= 3/4 khung đạt ngưỡng -> loại bỏ hoàn toàn né sớm
 BOTTLE_STALE_SEC = 0.45              # Quá 0.45s không thấy chai mới -> tự hủy trạng thái cũ

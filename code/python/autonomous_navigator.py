@@ -170,24 +170,25 @@ class AutonomousNavigator:
         "EMERGENCY_STOP": "DỪNG KHẨN CẤP",
     }
 
-    # Hằng số né chai nước hình thang 7 pha trên phần cứng thật (đồng bộ test/avoid_bottle.py)
+    # Hằng số né chai nước hình thang 7 pha trên phần cứng thật (đã tăng khoảng vượt & thoát đuôi chống đụng chai khi quay về)
     HW_SIDE_CLEAR_CM = 30.0
     HW_SIDE_DANGER_CM = 16.0
-    HW_BOTTLE_BESIDE_CM = 30.0
-    HW_RETURN_BLOCK_CM = 24.0
+    HW_BOTTLE_BESIDE_CM = 38.0
+    HW_RETURN_BLOCK_CM = 32.0
     HW_AVOID_SPEED = 25
     HW_AVOID_SEARCH_SPEED = 22
     HW_TURN_OUTER = 34
     HW_TURN_INNER = -14
-    HW_MIN_LEAVE_TURN_T = 0.38
-    HW_MAX_LEAVE_TURN_T = 0.62
-    HW_LEAVE_FWD_T = 0.48
+    HW_MIN_LEAVE_TURN_T = 0.40
+    HW_MAX_LEAVE_TURN_T = 0.64
+    HW_LEAVE_FWD_T = 0.62
     HW_STRAIGHTEN_RATIO = 0.92
-    HW_MIN_PASS_T = 0.75
-    HW_MAX_PASS_T = 4.50
-    HW_TAIL_CLEAR_T = 0.28
+    HW_MIN_PASS_T = 1.05
+    HW_MIN_PASS_NO_SONAR_T = 1.55
+    HW_MAX_PASS_T = 4.80
+    HW_TAIL_CLEAR_T = 0.55
     HW_RETURN_TURN_T = 0.50
-    HW_MAX_RETURN_SEARCH_T = 3.00
+    HW_MAX_RETURN_SEARCH_T = 3.20
     HW_ALIGN_STEP_FWD_T = 0.16
     HW_ALIGN_PIVOT_SPEED = 30
     HW_MIN_ALIGN_PIVOT_T = 0.18
@@ -1203,10 +1204,19 @@ class AutonomousNavigator:
             elif self.hw_saw_beside and self.hw_cleared_at is None:
                 self.hw_cleared_at = now_m
 
-            tail_done = (not self.hw_saw_beside) or (
-                self.hw_cleared_at is not None and (now_m - self.hw_cleared_at) >= self.HW_TAIL_CLEAR_T
-            )
-            if elapsed >= self.HW_MAX_PASS_T or (elapsed >= self.HW_MIN_PASS_T and not still_beside and tail_done):
+            if self.hw_saw_beside:
+                # Đã thấy chai đi ngang qua siêu âm hông -> chờ hết chai + cộng thêm đoạn thoát đuôi HW_TAIL_CLEAR_T
+                ready_to_return = (
+                    elapsed >= self.HW_MIN_PASS_T
+                    and not still_beside
+                    and self.hw_cleared_at is not None
+                    and (now_m - self.hw_cleared_at) >= self.HW_TAIL_CLEAR_T
+                )
+            else:
+                # Nếu siêu âm hông chưa bắt trúng thân chai -> đi thẳng đủ dài HW_MIN_PASS_NO_SONAR_T để chắc chắn vượt qua hẳn
+                ready_to_return = elapsed >= self.HW_MIN_PASS_NO_SONAR_T
+
+            if elapsed >= self.HW_MAX_PASS_T or ready_to_return:
                 self.fsm_state = "HW_AVOID_RETURN_TURN"
                 self.hw_avoid_start = now_m
                 sl, sr = self._hw_turn_lr(-self.hw_avoid_dir)
