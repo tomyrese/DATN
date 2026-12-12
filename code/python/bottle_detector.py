@@ -33,10 +33,10 @@ CONFLICT_IOU_THRESH = 0.78           # Chỉ loại khi vật thể khác trùng
 
 # Khung chuẩn ở giữa màn hình: khi chai nước to bằng (>= 92%) khung này => vừa đủ khoảng cách để quẹo né
 # (nằm trong vùng lấy nét rõ của camera OV5647, tránh để chai dí quá sát bị mờ ống kính)
-TARGET_BOX_W = float(os.environ.get("ROBI_TARGET_BOX_W", "0.18"))
-TARGET_BOX_H = float(os.environ.get("ROBI_TARGET_BOX_H", "0.46"))
+TARGET_BOX_W = float(os.environ.get("ROBI_TARGET_BOX_W", "0.28"))
+TARGET_BOX_H = float(os.environ.get("ROBI_TARGET_BOX_H", "0.72"))
 TARGET_BOX_CX = 0.50
-TARGET_BOX_CY = 0.54
+TARGET_BOX_CY = 0.52
 TARGET_X1 = max(0.05, TARGET_BOX_CX - TARGET_BOX_W / 2.0)
 TARGET_X2 = min(0.95, TARGET_BOX_CX + TARGET_BOX_W / 2.0)
 TARGET_Y1 = max(0.04, TARGET_BOX_CY - TARGET_BOX_H / 2.0)
