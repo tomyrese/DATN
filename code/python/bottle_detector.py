@@ -18,33 +18,34 @@ MODEL_URL = (
     "task_library/object_detection/rpi/lite-model_efficientdet_lite0_detection_metadata_1.tflite"
 )
 
-# Các hằng số nhận diện chai nước (tối ưu cả chai nhựa trong suốt)
+# Các hằng số nhận diện chai nước (tối ưu cho cả chai nhựa trong suốt)
 BOTTLE_IDS = {43}                    # COCO 90-class (0-indexed): 43 = bottle
 BOTTLE_LIKE_IDS = {43, 45, 46, 85}   # bottle, wine glass, cup, vase (chai trong suốt/gần tâm hay bị gắn nhãn cup/vase)
-BOTTLE_CONF_THRESH = 0.24            # Hạ nhẹ ở vùng giữa tâm để bắt tốt chai nước trong suốt
-BOTTLE_LIKE_CONF_THRESH = 0.28       # Ngưỡng cho nhóm hình trụ tương tự chai ở vùng giữa tâm
-BOTTLE_EDGE_CONF_THRESH = 0.36       # Ngoài rìa giữ ngưỡng cao hơn tránh báo nhầm
-BOTTLE_FAST_CONF = 0.38              # Tin cậy >= 0.38 và chai to bằng khung chuẩn -> kích hoạt né ngay
-OTHER_CONFLICT_THRESH = 0.50
-MIN_ASPECT_HW = 0.60                 # Cho phép h/w >= 0.60 khi chai rất gần giữa tâm bị cắt phần đỉnh/đáy
+BOTTLE_CONF_THRESH = 0.18            # Ngưỡng nhạy ở vùng giữa tâm để bắt tốt chai nhựa trong suốt
+BOTTLE_LIKE_CONF_THRESH = 0.24       # Ngưỡng cho nhóm hình trụ tương tự chai ở vùng giữa tâm
+BOTTLE_EDGE_CONF_THRESH = 0.36       # Ngoài rìa giữ ngưỡng cao tránh báo nhầm
+BOTTLE_FAST_CONF = 0.32              # Tin cậy >= 0.32 và chai to bằng khung chuẩn -> kích hoạt né ngay
+OTHER_CONFLICT_THRESH = 0.52
+MIN_ASPECT_HW = 0.65                 # Cho phép h/w >= 0.65 khi chai gần giữa tâm bị cắt phần đỉnh/đáy
 MAX_ASPECT_HW = 5.50
 NMS_IOU_THRESH = 0.45
-CONFLICT_IOU_THRESH = 0.75           # Chỉ loại khi vật thể khác trùng rất khít (>= 75% IoU) và tin cậy cao hơn hẳn
+CONFLICT_IOU_THRESH = 0.78           # Chỉ loại khi vật thể khác trùng rất khít (>= 78% IoU) và tin cậy cao hơn hẳn
 
-# Khung chuẩn ở giữa màn hình: khi chai nước to bằng (>= 95%) khung này => vừa đủ khoảng cách để quẹo né
-TARGET_BOX_W = float(os.environ.get("ROBI_TARGET_BOX_W", "0.22"))
-TARGET_BOX_H = float(os.environ.get("ROBI_TARGET_BOX_H", "0.62"))
+# Khung chuẩn ở giữa màn hình: khi chai nước to bằng (>= 92%) khung này => vừa đủ khoảng cách để quẹo né
+# (nằm trong vùng lấy nét rõ của camera OV5647, tránh để chai dí quá sát bị mờ ống kính)
+TARGET_BOX_W = float(os.environ.get("ROBI_TARGET_BOX_W", "0.18"))
+TARGET_BOX_H = float(os.environ.get("ROBI_TARGET_BOX_H", "0.46"))
 TARGET_BOX_CX = 0.50
-TARGET_BOX_CY = 0.52
+TARGET_BOX_CY = 0.54
 TARGET_X1 = max(0.05, TARGET_BOX_CX - TARGET_BOX_W / 2.0)
 TARGET_X2 = min(0.95, TARGET_BOX_CX + TARGET_BOX_W / 2.0)
 TARGET_Y1 = max(0.04, TARGET_BOX_CY - TARGET_BOX_H / 2.0)
 TARGET_Y2 = min(0.96, TARGET_BOX_CY + TARGET_BOX_H / 2.0)
-TARGET_TRIGGER_RATIO = float(os.environ.get("ROBI_TARGET_TRIGGER_RATIO", "0.95"))
+TARGET_TRIGGER_RATIO = float(os.environ.get("ROBI_TARGET_TRIGGER_RATIO", "0.92"))
 
 # Hành lang vùng giữa tâm (nếu tâm chai nằm trong vùng này hoặc chạm khung chuẩn ở giữa -> xét né)
-BOTTLE_CENTER_MIN_X = 0.20
-BOTTLE_CENTER_MAX_X = 0.80
+BOTTLE_CENTER_MIN_X = 0.18
+BOTTLE_CENTER_MAX_X = 0.82
 BOTTLE_CONFIRM_HITS = 2
 BOTTLE_STALE_SEC = 1.20
 
@@ -94,7 +95,8 @@ def _letterbox_image(cv2_mod, img, target_w, target_h):
     pad_y = (target_h - new_h) // 2
 
     canvas = np.full((target_h, target_w, 3), 114, dtype=np.uint8)
-    canvas[pad_y:pad_y + new_h, pad_x:pad_x + new_w] = cv2_mod.resize(img, (new_w, new_h))
+    interp = cv2_mod.INTER_AREA if (new_w < w or new_h < h) else cv2_mod.INTER_LINEAR
+    canvas[pad_y:pad_y + new_h, pad_x:pad_x + new_w] = cv2_mod.resize(img, (new_w, new_h), interpolation=interp)
     return canvas, (pad_x, pad_y, new_w, new_h)
 
 
@@ -355,17 +357,14 @@ class BottleDetector:
         return self._draw_overlay(cv2_mod, bgr_frame)
 
     def _enhance_for_transparent(self, cv2_mod, bgr_frame):
-        """Tăng tương phản cục bộ (CLAHE kênh L) + làm nét biên nhẹ giúp bắt rõ chai nhựa trong suốt."""
+        """Tăng tương phản nhẹ trên kênh sáng L (chỉ dùng cho lượt quét phụ chai trong suốt)."""
         try:
             if self._clahe is None:
-                self._clahe = cv2_mod.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
+                self._clahe = cv2_mod.createCLAHE(clipLimit=1.6, tileGridSize=(8, 8))
             lab = cv2_mod.cvtColor(bgr_frame, cv2_mod.COLOR_BGR2LAB)
             l_ch, a_ch, b_ch = cv2_mod.split(lab)
             l_enh = self._clahe.apply(l_ch)
-            enh_bgr = cv2_mod.cvtColor(cv2_mod.merge((l_enh, a_ch, b_ch)), cv2_mod.COLOR_LAB2BGR)
-            blur = cv2_mod.GaussianBlur(enh_bgr, (3, 3), 0)
-            sharp = cv2_mod.addWeighted(enh_bgr, 1.30, blur, -0.30, 0)
-            return sharp
+            return cv2_mod.cvtColor(cv2_mod.merge((l_enh, a_ch, b_ch)), cv2_mod.COLOR_LAB2BGR)
         except Exception:
             return bgr_frame
 
@@ -392,8 +391,8 @@ class BottleDetector:
     def _run_inference(self, cv2_mod, bgr_frame):
         try:
             h, w = bgr_frame.shape[:2]
-            enh_bgr = self._enhance_for_transparent(cv2_mod, bgr_frame)
-            rgb = cv2_mod.cvtColor(enh_bgr, cv2_mod.COLOR_BGR2RGB)
+            # Lượt 1: Chạy trực tiếp trên ảnh gốc tự nhiên (đúng phân bố COCO của model INT8, không bị nhiễu hạt)
+            rgb = cv2_mod.cvtColor(bgr_frame, cv2_mod.COLOR_BGR2RGB)
             unboxed, classes, scores = self._infer_rgb(cv2_mod, rgb)
 
             raw_bottles = []
@@ -418,38 +417,41 @@ class BottleDetector:
                 elif cid not in BOTTLE_LIKE_IDS and sc >= OTHER_CONFLICT_THRESH:
                     other_objs.append((sc, cid, box))
 
-            # Nếu lượt quét toàn khung chưa thấy chai ở vùng giữa -> luân phiên phóng to vùng giữa để bắt chai trong suốt
+            # Lượt 2 (Zoom vùng giữa): Nếu lượt 1 chưa thấy chai ở giữa -> crop phóng to vùng giữa từ ảnh gốc độ phân giải cao
+            # Luân phiên ảnh gốc sạch (nhịp lẻ) và ảnh tăng tương phản nhẹ CLAHE (nhịp chẵn) để bắt mạnh chai nhựa trong suốt
             has_center_raw = any(
                 (BOTTLE_CENTER_MIN_X <= 0.5 * (float(b[1]) + float(b[3])) <= BOTTLE_CENTER_MAX_X)
                 for _, b in raw_bottles
             )
             if not has_center_raw:
                 self._miss_crop_counter += 1
-                if (self._miss_crop_counter % 2) == 1:
-                    cx1, cx2 = 0.16, 0.84
-                    cy1, cy2 = 0.04, 0.98
-                    px1, px2 = int(w * cx1), int(w * cx2)
-                    py1, py2 = int(h * cy1), int(h * cy2)
-                    if (px2 - px1) >= 40 and (py2 - py1) >= 40:
-                        crop_rgb = rgb[py1:py2, px1:px2]
-                        c_boxes, c_classes, c_scores = self._infer_rgb(cv2_mod, crop_rgb)
-                        for i in range(len(c_scores)):
-                            sc = float(c_scores[i])
-                            if sc < BOTTLE_CONF_THRESH:
-                                continue
-                            cid = int(round(float(c_classes[i])))
-                            if cid not in BOTTLE_LIKE_IDS:
-                                continue
-                            if cid not in BOTTLE_IDS and sc < BOTTLE_LIKE_CONF_THRESH:
-                                continue
-                            by1, bx1, by2, bx2 = c_boxes[i]
-                            mapped = np.array([
-                                cy1 + by1 * (cy2 - cy1),
-                                cx1 + bx1 * (cx2 - cx1),
-                                cy1 + by2 * (cy2 - cy1),
-                                cx1 + bx2 * (cx2 - cx1),
-                            ], dtype=np.float32)
-                            raw_bottles.append((sc, mapped))
+                cx1, cx2 = 0.18, 0.82
+                cy1, cy2 = 0.04, 0.98
+                px1, px2 = int(w * cx1), int(w * cx2)
+                py1, py2 = int(h * cy1), int(h * cy2)
+                if (px2 - px1) >= 40 and (py2 - py1) >= 40:
+                    crop_bgr = bgr_frame[py1:py2, px1:px2]
+                    if (self._miss_crop_counter % 2) == 0:
+                        crop_bgr = self._enhance_for_transparent(cv2_mod, crop_bgr)
+                    crop_rgb = cv2_mod.cvtColor(crop_bgr, cv2_mod.COLOR_BGR2RGB)
+                    c_boxes, c_classes, c_scores = self._infer_rgb(cv2_mod, crop_rgb)
+                    for i in range(len(c_scores)):
+                        sc = float(c_scores[i])
+                        if sc < BOTTLE_CONF_THRESH:
+                            continue
+                        cid = int(round(float(c_classes[i])))
+                        if cid not in BOTTLE_LIKE_IDS:
+                            continue
+                        if cid not in BOTTLE_IDS and sc < BOTTLE_LIKE_CONF_THRESH:
+                            continue
+                        by1, bx1, by2, bx2 = c_boxes[i]
+                        mapped = np.array([
+                            cy1 + by1 * (cy2 - cy1),
+                            cx1 + bx1 * (cx2 - cx1),
+                            cy1 + by2 * (cy2 - cy1),
+                            cx1 + bx2 * (cx2 - cx1),
+                        ], dtype=np.float32)
+                        raw_bottles.append((sc, mapped))
             else:
                 self._miss_crop_counter = 0
 
@@ -551,7 +553,11 @@ class BottleDetector:
                 self._state["error"] = str(e)
 
     def _draw_overlay(self, cv2_mod, bgr_frame):
-        out = bgr_frame.copy()
+        # Thu gọn ảnh hiển thị về 320x240 để phát MJPEG mượt nhẹ, trong khi AI đã quét trên ảnh gốc độ phân giải cao
+        if bgr_frame.shape[1] > 320 or bgr_frame.shape[0] > 240:
+            out = cv2_mod.resize(bgr_frame, (320, 240), interpolation=cv2_mod.INTER_AREA)
+        else:
+            out = bgr_frame.copy()
         h, w = out.shape[:2]
 
         with self._lock:

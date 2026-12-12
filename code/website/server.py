@@ -319,7 +319,7 @@ class LiveCameraStreamer:
             self._stop_locked()
 
 
-camera_streamer = LiveCameraStreamer(width=320, height=240, fps=20)
+camera_streamer = LiveCameraStreamer(width=640, height=480, fps=20)
 if navigator is not None:
     navigator.set_camera_provider(camera_streamer)
 
