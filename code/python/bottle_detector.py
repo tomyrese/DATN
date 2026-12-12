@@ -22,21 +22,29 @@ MODEL_URL = (
 BOTTLE_IDS = {43}                    # COCO 90-class (0-indexed): 43 = bottle
 BOTTLE_LIKE_IDS = {43, 45, 46, 85}   # bottle, wine glass, cup, vase
 BOTTLE_CONF_THRESH = 0.35
-BOTTLE_FAST_CONF = 0.48              # Tin cậy >= 0.48 và đủ gần -> kích hoạt né ngay 1 khung (không bị trễ khi xe đang chạy)
+BOTTLE_FAST_CONF = 0.48              # Tin cậy >= 0.48 và nằm trong vùng khoảng cách né -> kích hoạt ngay
 OTHER_CONFLICT_THRESH = 0.40
-MIN_ASPECT_HW = 1.05
+MIN_ASPECT_HW = 0.85                 # Cho phép h/w >= 0.85 khi chai rất gần (5-15cm) bị cắt phần trên/dưới
 MAX_ASPECT_HW = 5.00
 NMS_IOU_THRESH = 0.45
 CONFLICT_IOU_THRESH = 0.55
 
-# Ngưỡng cân bằng cho xe đang di chuyển (chống mờ ảnh & không bị hết hạn cửa sổ khi Pi 4 chạy ~5-8 FPS):
+# Thuật toán đo khoảng cách chai nước bằng Camera Pinhole (OV5647 320x240, VFOV ~41.4°, HFOV ~53.5°):
+# Kết hợp cả chiều cao chuẩn (21 cm) và đường kính chai chuẩn (6.5 cm) -> đo chính xác cả khi chai sát mũi xe bị cắt đỉnh/đáy!
+CAM_FX_PX = 317.5                    # Tiêu cự quy đổi theo pixel cho khung 320x240
+CAM_FY_PX = 317.5
+BOTTLE_REAL_HEIGHT_CM = 21.0         # Chiều cao trung bình chai nước 500ml (cm)
+BOTTLE_REAL_WIDTH_CM = 6.5           # Đường kính trung bình chai nước 500ml (cm)
+CAM_NOSE_OFFSET_CM = 6.0             # Khoảng lùi từ mũi cản trước xe vào ống kính camera (cm)
+
+# Vùng hành lang & khoảng cách kích hoạt né (tính từ mũi xe, cm)
+# Mặc định 10 cm (cộng quãng phanh ~4-5 cm ở tốc độ 26% -> xe dừng & bắt đầu né ngay tầm ~5 cm trước chai!)
 BOTTLE_CENTER_MIN_X = 0.20
 BOTTLE_CENTER_MAX_X = 0.80
-BOTTLE_TRIGGER_H_RATIO = 0.34        # Chiều cao tối thiểu kết hợp cùng ymax >= 0.80
-BOTTLE_TRIGGER_YMAX = 0.80           # Đáy chai chạm sàn xuống >= 80% ảnh
-BOTTLE_VERY_CLOSE_H_RATIO = 0.44     # Dự phòng nếu chai sát ống kính bị cắt mất đáy (>= 44% chiều cao ảnh)
-BOTTLE_CONFIRM_HITS = 2              # Cần 2 khung cho mức tin cậy thấp (0.35 - 0.47); >= 0.48 né ngay
-BOTTLE_STALE_SEC = 1.20              # Chỉ hủy trạng thái cũ nếu > 1.2s không có khung hình mới (không bị rớt khi Pi chạy 5 FPS)
+BOTTLE_AVOID_MIN_CM = 1.0
+BOTTLE_AVOID_MAX_CM = float(os.environ.get("ROBI_BOTTLE_TRIGGER_CM", "10.0"))
+BOTTLE_CONFIRM_HITS = 2
+BOTTLE_STALE_SEC = 1.20
 
 
 def _resolve_model_path():
@@ -137,6 +145,28 @@ def _parse_outputs(itp, out_details):
     return boxes, classes, scores
 
 
+def estimate_bottle_distance_cm(box, img_w=320.0, img_h=240.0):
+    """Ước lượng khoảng cách từ MŨI XE tới chai nước (cm) bằng mô hình Pinhole (kết hợp Chiều cao + Bề rộng).
+    Không phụ thuộc góc nghiêng camera và vẫn đo đúng khi chai ở rất gần (5-15cm) bị cắt đỉnh/đáy ảnh."""
+    ymin, xmin, ymax, xmax = box
+    w_px = max(4.0, float(xmax - xmin) * float(img_w))
+    h_px = max(6.0, float(ymax - ymin) * float(img_h))
+
+    d_width_cam = (BOTTLE_REAL_WIDTH_CM * CAM_FX_PX) / w_px
+    d_height_cam = (BOTTLE_REAL_HEIGHT_CM * CAM_FY_PX) / h_px
+
+    # Nếu chai bị cắt mép trên hoặc mép dưới (khi rất gần mũi xe) -> tin cậy hoàn toàn vào bề rộng chai
+    vert_clipped = (ymin <= 0.03) or (ymax >= 0.97)
+    if vert_clipped:
+        d_cam = min(d_width_cam, d_height_cam)
+    else:
+        # Khi thấy trọn chai -> kết hợp mượt 65% chiều cao + 35% bề rộng
+        d_cam = 0.65 * d_height_cam + 0.35 * d_width_cam
+
+    d_nose = max(1.0, d_cam - CAM_NOSE_OFFSET_CM)
+    return round(d_nose, 1)
+
+
 class BottleDetector:
     """Bộ nhận diện chai nước TFLite an toàn đa luồng + lọc ổn định khoảng cách né + vẽ khung lên ảnh MJPEG."""
 
@@ -158,7 +188,8 @@ class BottleDetector:
         self._last_debug_log_t = 0.0
         self._confirm_hits = 0
         self._last_detect_ts = 0.0
-        self._last_boxes = []  # list of (conf, box, in_corridor, is_close)
+        self._smooth_dist_cm = None
+        self._last_boxes = []  # list of (conf, box, in_corridor, is_close, dist_cm)
         self._state = {
             "ready": False,
             "model_loaded": False,
@@ -167,6 +198,7 @@ class BottleDetector:
             "bottle_cx": 0.5,
             "bottle_h": 0.0,
             "bottle_ymax": 0.0,
+            "bottle_dist_cm": 999.0,
             "bottle_conf": 0.0,
             "confirm_count": 0,
             "too_close": False,
@@ -232,11 +264,13 @@ class BottleDetector:
         with self._lock:
             self._confirm_hits = 0
             self._last_detect_ts = 0.0
+            self._smooth_dist_cm = None
             self._last_boxes = []
             self._state["bottle_found"] = False
             self._state["bottle_any"] = False
             self._state["bottle_h"] = 0.0
             self._state["bottle_ymax"] = 0.0
+            self._state["bottle_dist_cm"] = 999.0
             self._state["bottle_conf"] = 0.0
             self._state["confirm_count"] = 0
             self._state["too_close"] = False
@@ -323,31 +357,35 @@ class BottleDetector:
                 cx = 0.5 * (xmin + xmax)
                 bh = ymax - ymin
                 in_corridor = (BOTTLE_CENTER_MIN_X <= cx <= BOTTLE_CENTER_MAX_X)
-                # Yêu cầu ĐỒNG THỜI đáy chai sát mũi xe (ymax >= 0.86) VÀ chiều cao đủ lớn (bh >= 0.34)
-                # để tránh né sớm khi chai còn ở xa; chỉ dự phòng khi chai chiếm >= 48% chiều cao ảnh
-                frame_close = in_corridor and (
-                    (ymax >= BOTTLE_TRIGGER_YMAX and bh >= BOTTLE_TRIGGER_H_RATIO)
-                    or (bh >= BOTTLE_VERY_CLOSE_H_RATIO)
-                )
-                annotated_boxes.append((sc, box, in_corridor, frame_close))
+                dist_cm = estimate_bottle_distance_cm(box, img_w=w, img_h=h)
+                # Chỉ kích hoạt né khi chai nằm trong đúng khoảng cách cho phép (BOTTLE_AVOID_MIN_CM .. BOTTLE_AVOID_MAX_CM)
+                frame_close = in_corridor and (BOTTLE_AVOID_MIN_CM <= dist_cm <= BOTTLE_AVOID_MAX_CM)
+                annotated_boxes.append((sc, box, in_corridor, frame_close, dist_cm))
                 if in_corridor:
-                    # Ưu tiên chai gần nhất (đáy ymax lớn nhất / chiều cao lớn nhất)
-                    score_dist = ymax + bh * 0.5
-                    if best_corridor is None or score_dist > best_corridor[4]:
-                        best_corridor = (sc, cx, bh, ymax, score_dist, frame_close)
+                    # Ưu tiên chai có khoảng cách ước lượng gần nhất
+                    if best_corridor is None or dist_cm < best_corridor[4]:
+                        best_corridor = (sc, cx, bh, ymax, dist_cm, frame_close)
 
             now_ts = time.monotonic()
             with self._lock:
                 self._last_boxes = annotated_boxes
                 if best_corridor is not None:
-                    sc, cx, bh, ymax, _, frame_close = best_corridor
+                    sc, cx, bh, ymax, raw_dist_cm, _ = best_corridor
                     self._last_detect_ts = now_ts
-                    if frame_close:
+                    # Lọc mượt EMA nhẹ chống nhảy số khoảng cách giữa các khung hình
+                    if self._smooth_dist_cm is None:
+                        smooth_d = raw_dist_cm
+                    else:
+                        smooth_d = round(0.65 * raw_dist_cm + 0.35 * self._smooth_dist_cm, 1)
+                    self._smooth_dist_cm = smooth_d
+
+                    in_avoid_band = (BOTTLE_AVOID_MIN_CM <= smooth_d <= BOTTLE_AVOID_MAX_CM)
+                    if in_avoid_band:
                         self._confirm_hits = min(self._confirm_hits + 1, 5)
                     else:
                         self._confirm_hits = max(0, self._confirm_hits - 1)
                     confirmed = (sc >= BOTTLE_FAST_CONF) or (self._confirm_hits >= BOTTLE_CONFIRM_HITS)
-                    too_close = bool(frame_close and confirmed)
+                    too_close = bool(in_avoid_band and confirmed)
                     self._state.update({
                         "ready": True,
                         "model_loaded": True,
@@ -356,18 +394,21 @@ class BottleDetector:
                         "bottle_cx": float(cx),
                         "bottle_h": float(bh),
                         "bottle_ymax": float(ymax),
+                        "bottle_dist_cm": float(smooth_d),
                         "bottle_conf": float(sc),
                         "confirm_count": self._confirm_hits,
                         "too_close": too_close,
                     })
-                    if (now_ts - self._last_debug_log_t) >= 0.5:
+                    if (now_ts - self._last_debug_log_t) >= 0.45:
                         self._last_debug_log_t = now_ts
                         print(
-                            f"[Bottle] cx={cx:.2f} h={bh:.2f} ymax={ymax:.2f} "
-                            f"conf={sc:.2f} hits={self._confirm_hits} NE={'YES' if too_close else 'no'}"
+                            f"[Bottle] dist={smooth_d:.1f}cm (raw={raw_dist_cm:.1f}cm, nguong<={BOTTLE_AVOID_MAX_CM:.0f}cm) "
+                            f"cx={cx:.2f} conf={sc:.2f} NE={'YES' if too_close else 'no'}"
                         )
                 else:
                     self._confirm_hits = max(0, self._confirm_hits - 1)
+                    if self._confirm_hits == 0:
+                        self._smooth_dist_cm = None
                     self._state.update({
                         "ready": True,
                         "model_loaded": True,
@@ -375,6 +416,7 @@ class BottleDetector:
                         "bottle_any": len(annotated_boxes) > 0,
                         "bottle_h": 0.0,
                         "bottle_ymax": 0.0,
+                        "bottle_dist_cm": 999.0,
                         "bottle_conf": 0.0,
                         "confirm_count": self._confirm_hits,
                         "too_close": False,
@@ -387,24 +429,22 @@ class BottleDetector:
         out = bgr_frame.copy()
         h, w = out.shape[:2]
 
-        # Hai vạch mảnh đánh dấu vùng hành lang trước mũi xe + vạch ngang ngưỡng kích hoạt né
+        # Hai vạch mảnh đánh dấu vùng hành lang trước mũi xe
         x_l = int(w * BOTTLE_CENTER_MIN_X)
         x_r = int(w * BOTTLE_CENTER_MAX_X)
-        y_trig = int(h * BOTTLE_TRIGGER_YMAX)
         cv2_mod.line(out, (x_l, 0), (x_l, h), (235, 165, 60), 1)
         cv2_mod.line(out, (x_r, 0), (x_r, h), (235, 165, 60), 1)
-        cv2_mod.line(out, (x_l, y_trig), (x_r, y_trig), (60, 140, 245), 1)
 
         with self._lock:
             boxes = list(self._last_boxes)
 
-        for sc, box, in_corridor, is_close in boxes:
+        for sc, box, in_corridor, is_close, dist_cm in boxes:
             ymin, xmin, ymax, xmax = box
             x1 = max(0, int(xmin * w))
             y1 = max(0, int(ymin * h))
             x2 = min(w - 1, int(xmax * w))
             y2 = min(h - 1, int(ymax * h))
-            # Đỏ nếu chai đủ gần cần né, xanh lá nếu đang quan sát
+            # Đỏ nếu chai nằm trong vùng khoảng cách né, xanh lá nếu còn ở xa
             color = (48, 59, 255) if is_close else (60, 210, 80)
             cv2_mod.rectangle(out, (x1, y1), (x2, y2), color, 2)
             label = "CHAI NUOC - NE!" if is_close else "CHAI NUOC"
